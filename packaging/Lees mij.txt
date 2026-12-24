@@ -1,7 +1,7 @@
 Raadsmap voor macOS  ·  Heemskerk
 
 1. Sleep Raadsmap naar Programma’s. Start de app vanuit Programma’s.
-2. Open Instellingen met het schuifjesicoon rechtsboven. Kies ‘Inloggen met ChatGPT’.
+2. Open Instellingen met het schuifjesicoon rechtsonder. Kies ‘Inloggen met ChatGPT’.
    Meld je in de browser aan met je eigen account met Codex-toegang.
    Als er al ‘ChatGPT verbonden’ staat, is de aanmelding klaar.
 3. Kies een dag in de kalender en klik bij een opname op ‘Verwerken’. Laat Raadsmap open.

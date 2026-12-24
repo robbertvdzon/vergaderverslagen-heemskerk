@@ -6,7 +6,7 @@ Hetzelfde bestand bevat een Intel-uitvoering (macOS 13.4+) en een Apple Silicon-
 Developer ID of notarisatie. macOS kan de eerste start blokkeren.
 Zie [Apps veilig openen](https://support.apple.com/nl-nl/102445).
 
-**Aanmelden** — Open Instellingen met het schuifjesicoon rechtsboven. Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
+**Aanmelden** — Open Instellingen met het schuifjesicoon rechtsonder. Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
 De meegeleverde Codex CLI gebruikt de eigen ChatGPT-aanmelding met Codex-toegang.
 Een bestaande Codex-aanmelding wordt herkend. Een API-sleutel is niet nodig.
 Een ChatGPT-desktopsessie alleen is geen garantie dat Codex al is aangemeld.
@@ -28,8 +28,8 @@ gebruikt de standaardinstelling van Codex.
 
 ## Gebruik
 
-Raadsmap opent op de huidige maand. Links staat de kalender, rechts het dossier
-van de gekozen vergadering met de titel, de status en de beschikbare pdf’s.
+Raadsmap opent op de huidige maand. Onder de kalender vind je de titel,
+de status en de beschikbare pdf’s van de gekozen vergadering.
 Blader met de pijlen naast het jaartal door de maanden. De kalender toont openbare
 vergaderingen van Heemskerk tot en met vandaag. Een vinkje markeert dagen met
 verwerkte vergaderingen. De korte namen komen uit de [vergadercategorieën van

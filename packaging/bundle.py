@@ -18,8 +18,8 @@ shutil.copytree('build/whisper-small', res/'whisper-small')
 shutil.copy('build/Raadsmap.icns',res)
 plist = dict(CFBundleName='Raadsmap', CFBundleDisplayName='Raadsmap',
              CFBundleExecutable='Raadsmap', CFBundleIconFile='Raadsmap.icns',
-             CFBundleIdentifier='nl.vdzon.raadsmap', CFBundleShortVersionString='1.6.0',
-             CFBundleVersion='7', CFBundlePackageType='APPL', NSHighResolutionCapable=True,
+             CFBundleIdentifier='nl.vdzon.raadsmap', CFBundleShortVersionString='1.7.0',
+             CFBundleVersion='8', CFBundlePackageType='APPL', NSHighResolutionCapable=True,
              LSMinimumSystemVersionByArchitecture={'x86_64':'13.4','arm64':'14.0'})
 (app/'Contents/Info.plist').write_bytes(plistlib.dumps(plist))
 subprocess.run(['clang','-Os','-arch','arm64','-arch','x86_64','-mmacosx-version-min=13.0',

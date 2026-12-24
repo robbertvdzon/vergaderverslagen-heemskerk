@@ -44,7 +44,7 @@ class AgendaTest(unittest.TestCase):
         self.win.loaded(self.entries[1:], self.win.revision, self.win.month, self.win.last)
         self.qt.processEvents()
 
-    def test_dossier_layout_and_heads(self):
+    def test_classic_layout_and_pro_heads(self):
         self.win.resize(800, 645)
         self.win.entries[2]["title"] = "Raadsinformatiebijeenkomst Veiligheid en openbare orde"
         self.win.pick(2)
@@ -55,8 +55,9 @@ class AgendaTest(unittest.TestCase):
         panel = self.win.details.itemAt(0).widget()
         title = panel.findChild(gui.W.QLabel, "meeting")
         self.assertEqual(title.accessibleName(), self.win.entries[2]["title"])
-        self.assertLess(self.win.cells[6].geometry().right(), self.win.dossier.x())
-        self.assertEqual(self.win.dossier.horizontalScrollBar().maximum(), 0)
+        self.assertGreater(panel.y(), self.win.cells[34].geometry().bottom())
+        self.assertEqual(self.win.cells[6].geometry().right(), panel.geometry().right())
+        self.assertLess(self.win.latest.y(), self.win.month_label.y())
         for widget in (title, self.win.month_label):
             info = widget.fontInfo()
             self.assertEqual((info.family(), info.styleName()), gui.heading_face())
