@@ -657,6 +657,8 @@ class Window(W.QMainWindow):
             return
         self.stop_btn.setEnabled(False)
         self.stop_btn.setText("Stoppen…")
+        self.task_text.setText("Verwerking stoppen…")
+        self.task_bar.setRange(0, 0)
         self.processor.stop()
 
     def finished(self, result):

@@ -23,7 +23,7 @@ shutil.copy('build/AppIcon.icns',res)
 plist = dict(CFBundleName=APP_NAME, CFBundleDisplayName=APP_NAME,
              CFBundleExecutable=APP_NAME, CFBundleIconFile='AppIcon.icns',
              CFBundleIdentifier='nl.vdzon.raadsmap', CFBundleShortVersionString=VERSION,
-             CFBundleVersion='9', CFBundlePackageType='APPL', NSHighResolutionCapable=True,
+             CFBundleVersion='10', CFBundlePackageType='APPL', NSHighResolutionCapable=True,
              LSMinimumSystemVersionByArchitecture={'x86_64':'13.4','arm64':'14.0'})
 (app/'Contents/Info.plist').write_bytes(plistlib.dumps(plist))
 subprocess.run(['clang','-Os','-arch','arm64','-arch','x86_64','-mmacosx-version-min=13.0',

@@ -35,6 +35,9 @@ class Processing(C.QObject):
         self.child.errorOccurred.connect(self.error)
         self.child.finished.connect(self.finished)
         self.child.started.connect(self.started)
+        self.kill_timer = C.QTimer(self)
+        self.kill_timer.setSingleShot(True)
+        self.kill_timer.timeout.connect(self.force_stop)
         self.temp = None
         self.stopping = False
         self.reason = None
@@ -68,24 +71,37 @@ class Processing(C.QObject):
             self.stop()
 
     def stop(self):
-        self.stopping = True
-        if self.child.state() != C.QProcess.Running:
+        if self.temp is None:
             return
-        pid = self.child.processId()
-        self.signal_group(pid, signal.SIGTERM)
-        C.QTimer.singleShot(1500, lambda: self.force_stop(pid))
+        self.stopping = True
+        if self.child.state() == C.QProcess.Starting:
+            return  # started() will retry once we have a process group.
+        if self.child.state() == C.QProcess.NotRunning:
+            self.finished(0, C.QProcess.NormalExit)
+            return
+        self.kill_timer.start(1500)
+        if not self.signal_group(self.group, signal.SIGTERM):
+            self.child.terminate()
 
     @staticmethod
     def signal_group(pid, sig):
         if pid > 1:
             try:
                 os.killpg(pid, sig)
-            except ProcessLookupError:
+                return True
+            except OSError:
+                # macOS can return EPERM as the last member exits, or ESRCH
+                # once the group is gone. Never block GUI cleanup on either.
                 pass
+        return False
 
-    def force_stop(self, pid):
-        if self.stopping and self.child.processId() == pid:
-            self.signal_group(pid, signal.SIGKILL)
+    def force_stop(self):
+        if not self.stopping or self.temp is None:
+            return
+        if self.child.state() == C.QProcess.NotRunning:
+            self.finished(0, C.QProcess.NormalExit)
+        elif not self.signal_group(self.group, signal.SIGKILL):
+            self.child.kill()
 
     def error(self, code):
         if code == C.QProcess.FailedToStart:
@@ -93,13 +109,20 @@ class Processing(C.QObject):
             self.finished(1, C.QProcess.CrashExit)
 
     def finished(self, code, status):
+        if self.temp is None:
+            return
+        self.kill_timer.stop()
+        temp, self.temp = self.temp, None
         self.read_updates()
         # A terminated worker can leave an FFmpeg or Codex child behind.
         if self.stopping or status == C.QProcess.CrashExit:
             self.signal_group(self.group, signal.SIGKILL)
-        if self.temp is not None:
-            self.temp.cleanup()
-            self.temp = None
+        self.group = 0
+        try:
+            temp.cleanup()
+        except OSError:
+            # Even a locked temporary file must not leave the window busy.
+            pass
         if self.stopping:
             self.done.emit("stopped")
         elif code or status == C.QProcess.CrashExit:
