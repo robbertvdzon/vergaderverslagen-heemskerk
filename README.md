@@ -12,9 +12,24 @@ Een bestaande Codex-aanmelding wordt herkend. Een API-sleutel is niet nodig.
 Een ChatGPT-desktopsessie alleen is geen garantie dat Codex al is aangemeld.
 De gebruikslimieten van de gebruiker gelden.
 
+## Automatische modelkeuze
+
+Na aanmelding vraagt de Mac-app bij elke start de zichtbare tekstmodellen op via
+Codex `model/list`. Bij meerdere opties vraagt hij het standaardmodel één keer om
+een geschikt, bij voorkeur licht model aan te bevelen. Dit kost een korte aanvraag
+van je Codex-tegoed. De vraag bevat alleen de modelbeschrijvingen en de taak,
+zonder vergaderstukken. De app controleert of de keuze op de lijst staat.
+Bij problemen met de keuze gebruikt hij het standaardmodel. Klik onderaan op
+‘Tekstmodel’ voor de lijst, de keuze en de reden. Het advies is geen kwaliteitstest.
+
+De keuze geldt voor de werknotities, samenvattingen en verslagen tijdens deze
+sessie. Whisper Small blijft lokaal de audio uitschrijven. De losse opdrachtregelversie
+gebruikt de standaardinstelling van Codex.
+
 ## Gebruik
 
-Raadsmap toont de afgelopen maand met vandaag bovenaan. Elke dag heeft één rij.
+Raadsmap toont de afgelopen maand met vandaag bovenaan. De app opent op vergaderdagen.
+Kies ‘Alle dagen’ voor een rij per kalenderdag. Raadsmap onthoudt de weergave.
 Een streep scheidt de weken. ‘Laad meer’ voegt telkens een maand toe.
 ‘Bron’ opent de agenda. Onder ‘Laatst verwerkt’ blijven de pdf’s van de laatst
 verwerkte vergadering beschikbaar, ook buiten de getoonde periode.

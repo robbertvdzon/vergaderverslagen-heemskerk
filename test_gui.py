@@ -49,6 +49,9 @@ class AgendaTest(unittest.TestCase):
         return [layout.itemAt(i).widget() for i in range(layout.count()-1)]
 
     def test_calendar(self):
+        self.assertEqual(len(self.rows()), 1)
+        self.win.all_days.click()
+        self.qt.processEvents()
         rows = self.rows()
         self.assertEqual(len(rows), 31)
         self.assertEqual(rows[0].layout().itemAt(0).widget().text(), "do  24 dec 2026")
@@ -68,10 +71,31 @@ class AgendaTest(unittest.TestCase):
         self.assertTrue(self.win.latest.isVisible())
         self.win.older.click()
         self.qt.processEvents()
-        for parent in (self.win.latest, self.rows()[44]):
-            with patch.object(gui, "open_path") as opened:
-                for btn in parent.findChildren(gui.W.QPushButton):
-                    if btn.objectName() == "link":
-                        btn.click()
-                self.assertEqual([c.args[0] for c in opened.call_args_list],
-                                 self.paths + [self.paths[0].parent])
+        self.assertEqual(len(self.rows()), 2)
+        self.assertFalse(any(btn.objectName() == "link" for btn in self.rows()[1].findChildren(gui.W.QPushButton)))
+        with patch.object(gui, "open_path") as opened:
+            for btn in self.win.latest.findChildren(gui.W.QPushButton):
+                if btn.objectName() == "link":
+                    btn.click()
+            self.assertEqual([c.args[0] for c in opened.call_args_list],
+                             self.paths + [self.paths[0].parent])
+
+    def test_wait_for_model_then_resume(self):
+        self.win.resume_mid = 2
+        self.win.set_login(True)
+        self.assertTrue(self.win.selecting)
+        self.win.process(3)
+        self.assertFalse(self.win.busy)
+        self.win.model_selected(gui.app.modelkeuze.Choice("fast", "Advies"))
+        self.assertEqual(self.win.active, 2)
+        with patch.object(gui.app, "process") as process:
+            self.win.submit.call_args.args[0]()
+            process.assert_called_once_with(2, "fast")
+        self.win.busy = False
+
+    def test_catalog_failure(self):
+        self.win.set_login(True)
+        self.win.model_selected(TimeoutError())
+        self.assertIsNone(self.win.choice.model)
+        self.assertFalse(self.win.selecting)
+        self.assertTrue(self.win.model_btn.isEnabled())
