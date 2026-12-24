@@ -44,7 +44,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: app
-          image: ghcr.io/robbertvdzon/gemeente-transcriptie:pending
+          image: ghcr.io/robbertvdzon/gemeente-transcriptie@sha256:0694c66c0fe5d37c2b11128fb58cb66faae706f41932dc9237a2c140ae88d5a4
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
