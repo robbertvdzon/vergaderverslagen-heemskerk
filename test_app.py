@@ -21,6 +21,11 @@ class Tests(unittest.TestCase):
             self.assertEqual(list(app.meetings(DAY)), [(1575480, DAY)])
             self.assertIn('year=2027&month=1', api.call_args.args[0])
 
+    def test_agenda_preserves_category(self):
+        event = EVENT | {'@attributes': EVENT['@attributes'] | {'category_id': 14381}}
+        with patch.object(app, 'api', return_value={'events': {'event': [event]}}):
+            self.assertEqual(next(app.calendar(DAY, DAY))["category_id"], 14381)
+
     def test_private(self):
         for changes in [dict(confidential=1), dict(canceled=1), dict(permission_group='members')]:
             self.assertFalse(app.public({'organisation': 2026, '@attributes': EVENT['@attributes'] | changes}))

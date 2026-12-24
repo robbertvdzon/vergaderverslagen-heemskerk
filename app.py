@@ -59,6 +59,7 @@ def calendar(today, start):
             if start <= d <= today and mid not in seen:
                 seen.add(mid)
                 yield dict(mid=mid, day=d.isoformat(), title=event["title"].strip(),
+                           category_id=event["@attributes"].get("category_id"),
                            time=event["start_dates"]["start_date"]["@attributes"].get("time", ""))
         month = (month + timedelta(days=32)).replace(day=1)
 

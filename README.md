@@ -29,13 +29,20 @@ gebruikt de standaardinstelling van Codex.
 ## Gebruik
 
 Raadsmap opent op de huidige maand. Blader met de pijlen naast het jaartal door de
-maanden of kies ‘Deze maand’ om terug te keren. De kalender toont openbare
+maanden. De kalender toont openbare
 vergaderingen van Heemskerk tot en met vandaag. Een vinkje markeert dagen met
-verwerkte vergaderingen. De app leidt het vergadertype af uit de titel van de gemeente.
+verwerkte vergaderingen. De korte namen komen uit de [vergadercategorieën van
+Heemskerk](https://api.notubiz.nl/organisations/2026/gremia?format=json&version=1.10.0).
+RAAD staat ook voor de Begrotingsraad. BFE, MMW en RWK zijn de drie vaste commissies.
+Bij aanwijzen of selecteren zie je de volledige titel. Als de categorie ontbreekt,
+gebruikt de kalender de titel. Trainingen en presentaties houden hun eigen naam.
 Klik op een vergaderdag en kies zo nodig het tijdstip.
 ‘Bron’ opent de agenda. ‘Laatst verwerkt’ springt naar de recentst verwerkte
-vergadering. Via het schuifjesicoon bereik je ChatGPT, automatisch verwerken
-en de archiefmap.
+vergadering. Via het schuifjesicoon bereik je ChatGPT en de archiefmap.
+
+De Mac-app controleert bij het openen, bij het wisselen van maand en elk kwartier
+de zichtbare maand op vergaderingen en opnamen. Met ‘Agenda vernieuwen’ in de
+instellingen kun je direct controleren. Je start elke verwerking zelf.
 
 - **Geen opname** betekent dat de bron nog geen openbare opname vermeldt.
 - **Verwerken** downloadt de opname en maakt de documenten. Laat de app open.
@@ -43,16 +50,11 @@ en de archiefmap.
   transcriberen zie je hoeveel opnametijd is verwerkt. Het percentage geldt voor
   de betreffende stap. Bij ChatGPT zie je de taak en de verstreken tijd.
 - **Stoppen** onderbreekt alleen de actieve vergadering. Afgeronde documenten
-  blijven bewaard. Automatische verwerking slaat die vergadering over totdat je
-  **Hervatten** kiest. Een niet-afgeronde transcriptie begint opnieuw bij het begin.
+  blijven bewaard. Bij **Hervatten** begint een onafgeronde transcriptie opnieuw.
 - **Deels verwerkt** betekent dat er al pdf’s zijn. Met ‘Aanvullen’ gebruikt de app
   een eerder transcript opnieuw en herstelt hij ontbrekende documenten.
 - **Verwerkt** betekent dat alle drie de pdf’s op deze Mac staan. Klik op een titel
   om een pdf te lezen of op ‘Open map’ voor de pdf’s van die vergadering.
-- **Nieuwe opnamen automatisch verwerken** is optioneel. Bij inschakelen worden ook
-  bestaande opnamen van de laatste twee weken verwerkt. Zolang de app open is,
-  controleert hij de agenda elk kwartier. Verder terugbladeren start geen oudere
-  verwerkingen. Uitschakelen laat een lopende verwerking afmaken.
 
 De bestanden staan onder `~/Gemeentevergaderingen/<vergadernummer>/`. Op een
 andere Mac begint dit archief leeg. De app verstuurt het archief en de login niet
@@ -74,7 +76,7 @@ Controleer de woorden en de spreker aan de hand van de opname.
 
 ## Gegevens en software
 
-FFmpeg en Whisper small draaien lokaal. De tijdelijke audio kost ongeveer 115 MB
+FFmpeg en faster-whisper met het model Whisper Small draaien lokaal op de Mac. De tijdelijke audio kost ongeveer 115 MB
 per uur en wordt na verwerking verwijderd. ChatGPT ontvangt de transcripttekst
 voor de samenvatting en het verslag. Lange transcripties worden in delen verwerkt.
 De openbare kalender en de opnamen komen van NotuBiz. Er is geen achtergrondservice,

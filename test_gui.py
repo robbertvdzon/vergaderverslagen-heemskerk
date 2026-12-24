@@ -78,13 +78,35 @@ class AgendaTest(unittest.TestCase):
             self.assertEqual([c.args[0] for c in opened.call_args_list],
                              self.paths + [self.paths[0].parent])
 
-    def test_recent_jobs_while_viewing_old_month(self):
+    def test_manual_only_even_with_old_preference(self):
+        (gui.app.DATA / ".automatisch").touch()
+        second = gui.Window()
+        self.addCleanup(second.close)
+        second.loaded(self.entries[1:], second.revision, second.month, second.last)
+        with patch.object(second, "process") as process:
+            second.received(2, True)
+            second.model_selected(gui.app.modelkeuze.Choice("fast", "Advies"))
+            second.signed_in = True
+            second.received(3, True)
+            second.timer.timeout.emit()
+            process.assert_not_called()
+        self.assertFalse(second.findChildren(gui.W.QCheckBox))
+        self.assertNotIn("Deze maand", [b.text() for b in second.findChildren(gui.W.QPushButton)])
+        self.assertTrue(second.settings.isAncestorOf(second.refresh_btn))
+
+    def test_refresh_visible_month_only(self):
+        self.win.submit.reset_mock()
         self.win.older.click()
-        self.win.signed_in = True
-        self.win.auto.setChecked(True)
-        with patch.object(self.win, "process") as process:
-            self.win.received(2, True)
-            process.assert_called_once_with(2)
+        self.win.submit.assert_called_once()
+        with patch.object(gui.app, "calendar", return_value=self.entries[:1]) as calendar:
+            load, callback = self.win.submit.call_args.args
+            callback(load())
+            calendar.assert_called_once_with(date(2026, 11, 30), date(2026, 11, 1))
+        self.assertTrue(self.win.refresh_btn.isEnabled())
+        self.win.refresh_btn.click()
+        self.assertFalse(self.win.refresh_btn.isEnabled())
+        self.assertEqual(self.win.selected, 1)
+        self.start.assert_not_called()
 
     def test_wait_for_model_then_resume(self):
         self.win.resume_mid = 2
@@ -112,7 +134,6 @@ class AgendaTest(unittest.TestCase):
         self.assertFalse(self.win.busy)
         self.assertFalse(self.win.task_panel.isVisible())
         self.assertEqual(json.loads(self.win.pause_file.read_text()), [2])
-        self.win.auto.setChecked(True)
         self.win.received(2, True)
         self.start.assert_called_once()
         self.win.process(2)
@@ -128,6 +149,22 @@ class AgendaTest(unittest.TestCase):
         self.assertIn("Gestopt door macOS", self.win.info.text())
         self.assertIn(2, self.win.paused)
         self.assertTrue(self.win.isVisible())
+
+    def test_calendar_labels(self):
+        for number, name, code in (
+            (14377, "Raadsvergadering Begrotingsraad", "RAAD"),
+            (14379, "Commissie Bestuur, Financiën en Economische zaken", "BFE"),
+            (14380, "Commissie Mens, Maatschappij en Welzijn", "MMW"),
+            (14381, "Commissie Ruimte, Wonen en Klimaat", "RWK"),
+        ):
+            self.assertEqual(gui.calendar_label(dict(title="Andere titel", category_id=number)), code)
+            self.assertEqual(gui.calendar_label(dict(title=name)), code)
+        self.assertEqual(gui.calendar_label(dict(title="Training leden auditcommissie", category_id=14383)), "Training")
+        self.assertEqual(gui.calendar_label(dict(title="Werkbezoek", category_id=99999)), "Werkbezoek")
+        self.win.latest.click()
+        cell = next(c for c in self.win.cells if c.day == date(2026, 11, 10))
+        self.assertIn("RAAD", cell.toolTip())
+        self.assertIn("Begrotingsraad", cell.accessibleName())
 
     def test_types(self):
         self.assertEqual(gui.meeting_type("Commissie Ruimte"), "Commissie")
