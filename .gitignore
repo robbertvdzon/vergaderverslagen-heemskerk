@@ -1,0 +1,11 @@
+/opnamen/
+/transcripties/
+*.mp3
+*.wav
+*.m4a
+*.mp4
+*.webm
+.env
+.env.*
+!.env.example
+.DS_Store
