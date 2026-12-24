@@ -1,4 +1,3 @@
-import json
 import tempfile
 import unittest
 from datetime import date
@@ -33,13 +32,29 @@ class Tests(unittest.TestCase):
 
     def test_late_recording_and_restart(self):
         text = 'Het voorstel om het zwembad te renoveren is aangenomen.'
-        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), patch.object(app, 'chatgpt', return_value='Zwembad akkoord'), \
                 patch.object(app, 'api', return_value={'event': [EVENT]}) as api, \
                 patch.object(app, 'transcribe', return_value=[(1, text)]) as transcribe:
-            app.process(1575480, DAY)
+            app.process(1575480)
             transcribe.assert_not_called()
             api.return_value = {'event': [EVENT | {'media': {'video': [VIDEO]}}]}
-            app.process(1575480, DAY)
-            app.process(1575480, DAY)
+            app.process(1575480)
+            app.process(1575480)
             transcribe.assert_called_once()
-            self.assertEqual(json.loads((app.DATA / '1575480.json').read_text())['samenvatting'], [text])
+            self.assertIn('Zwembad akkoord', (app.DATA / '1575480-samenvatting.md').read_text())
+            self.assertIn(text, (app.DATA / '1575480-transcript.txt').read_text())
+
+    def test_retry_after_login_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
+                patch.object(app, 'api') as api, patch.object(app, 'chatgpt', side_effect=[RuntimeError, 'Klaar']):
+            (app.DATA / '42-transcript.txt').write_text('Voorbeeld')
+            with self.assertRaises(RuntimeError):
+                app.process(42)
+            self.assertFalse((app.DATA / '42-samenvatting.md').exists())
+            self.assertTrue(app.process(42))
+            api.assert_not_called()
+
+    def test_long_meeting(self):
+        with patch.object(app, 'chatgpt', side_effect=['eerste', 'tweede', 'samen']) as chat:
+            self.assertEqual(app.summary('x' * 80000 + '\n' + 'y' * 20000), 'samen')
+            chat.assert_called_with('eerste\n\ntweede')
