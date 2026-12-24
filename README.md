@@ -1,13 +1,25 @@
 # Vergaderverslagen Heemskerk
 
-[Download de nieuwste versie voor macOS](https://github.com/robbertvdzon/vergaderverslagen-heemskerk/releases/latest/download/Vergaderverslagen-Heemskerk.dmg)
+[Download het installatiepakket voor macOS (.pkg)](https://github.com/robbertvdzon/vergaderverslagen-heemskerk/releases/latest/download/Vergaderverslagen-Heemskerk.pkg)
 
-**Installeren** — Open `Vergaderverslagen-Heemskerk.dmg`, sleep de app naar Programma’s en start **Vergaderverslagen Heemskerk**.
-Hetzelfde bestand bevat een Intel-uitvoering (macOS 13.4+) en een Apple Silicon-uitvoering
-(macOS 14+). Houd minstens 5 GB vrij. De app is lokaal ondertekend, zonder Apple
-Developer ID of notarisatie. macOS kan de eerste start blokkeren.
-Bij een upgrade vanaf Raadsmap sluit je eerst de oude versie. Je bestaande pdf’s blijven beschikbaar.
-Zie [Apps veilig openen](https://support.apple.com/nl-nl/102445).
+## Installeren op de Mac
+
+1. Sluit een eventueel geopende versie. Je bestaande pdf’s blijven beschikbaar.
+2. Dubbelklik op `Vergaderverslagen-Heemskerk.pkg`. Kies **Ga door** en **Installeer**.
+   macOS kan om een beheerderswachtwoord vragen.
+3. Open **Vergaderverslagen Heemskerk** vanuit **Programma’s**. De app maakt de mappen zelf aan.
+
+Het pakket is niet ondertekend met een Apple Developer ID en is niet door Apple genotariseerd.
+Kan Apple het pakket of de app niet verifiëren? Controleer of de download afkomstig is van
+[onze GitHub-release](https://github.com/robbertvdzon/vergaderverslagen-heemskerk/releases/latest).
+Vertrouw je het bestand en is het ongewijzigd, ga dan na de melding naar **Systeeminstellingen → Privacy en beveiliging**.
+Kies bij het betreffende bestand **Open toch** en bevestig. Volg bij een melding over gedetecteerde
+malware of een beschadigd bestand [het advies van Apple](https://support.apple.com/nl-nl/102445).
+
+De app werkt op Intel vanaf macOS 13.4 en op Apple Silicon vanaf macOS 14.
+Houd minstens 5 GB vrij. Wil je de app zelf naar een map kopiëren, kies dan
+[de schijfkopie (.dmg)](https://github.com/robbertvdzon/vergaderverslagen-heemskerk/releases/latest/download/Vergaderverslagen-Heemskerk.dmg).
+Je hebt maar één van de twee downloads nodig.
 
 **Aanmelden** — Open Instellingen met het schuifjesicoon rechtsonder. Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
 De meegeleverde Codex CLI gebruikt de eigen ChatGPT-aanmelding met Codex-toegang.
@@ -114,7 +126,10 @@ resultaten uit `transcripties/` zonder bestanden te overschrijven.
 ```
 
 Bouw op een Apple Silicon-Mac met Rosetta, Xcode Command Line Tools en uv via
-`packaging/release.sh`. Dit maakt `dist/Vergaderverslagen-Heemskerk.dmg`. De zelftest gebruikt
+`packaging/release.sh`. Dit maakt `dist/Vergaderverslagen-Heemskerk.pkg` en
+`dist/Vergaderverslagen-Heemskerk.dmg`. Met `.venv/bin/python packaging/pkg.py`
+maak je alleen het installatiepakket opnieuw vanuit de eerder gebouwde app.
+De zelftest gebruikt
 de eerste 25 seconden van een openbare opname en geen ChatGPT-tegoed.
 De distributie bevat alleen de geselecteerde applicatieonderdelen, modelbestanden,
 licenties en een korte installatiehandleiding. De ontwikkelomgeving en lokale

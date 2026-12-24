@@ -18,3 +18,4 @@ packaging/rebuild.sh
 .venv/bin/python packaging/bundle.py
 packaging/check.sh
 packaging/dmg.sh
+.venv/bin/python packaging/pkg.py
