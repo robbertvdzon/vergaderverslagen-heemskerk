@@ -1,53 +1,75 @@
-# Gemeentevergaderingen van Heemskerk
+# Raadsmap voor Heemskerk
 
-Dubbelklik op **Start.command** op je Mac. De tool controleert de openbare
-NotuBiz-kalender vanaf 24 december 2026, verwerkt nieuwe opnamen en sluit af.
-Open daarna de map **transcripties**. De tool maakt per vergadering drie bestanden.
+**Installeren** — Open `Raadsmap.dmg`, sleep de app naar Programma’s en start Raadsmap.
+Hetzelfde bestand bevat een Intel-uitvoering (macOS 13.4+) en een Apple Silicon-uitvoering
+(macOS 14+). Houd minstens 5 GB vrij. De app is lokaal ondertekend, zonder Apple
+Developer ID of notarisatie. macOS kan de eerste start blokkeren.
+Zie [Apps veilig openen](https://support.apple.com/nl-nl/102445).
+
+**Aanmelden** — Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
+De meegeleverde Codex CLI gebruikt de eigen ChatGPT-aanmelding met Codex-toegang.
+Een bestaande Codex-aanmelding wordt herkend. Een API-sleutel is niet nodig.
+Een ChatGPT-desktopsessie alleen is geen garantie dat Codex al is aangemeld.
+De gebruikslimieten van de gebruiker gelden.
+
+## Gebruik
+
+Raadsmap toont de openbare NotuBiz-agenda van Heemskerk vanaf de datum twee weken
+geleden tot en met vandaag. Met ‘2 weken eerder’ groeit de periode telkens met
+veertien dagen. ‘Vandaag’ herstelt het oorspronkelijke bereik. ‘Bron’ opent de agenda.
+
+- **Geen opname** betekent dat de bron nog geen openbare opname vermeldt.
+- **Verwerken** downloadt de opname en maakt de documenten. Laat de app open.
+- **Deels verwerkt** betekent dat er al pdf’s zijn. Met ‘Aanvullen’ gebruikt de app
+  een eerder transcript opnieuw en herstelt hij ontbrekende documenten.
+- **Verwerkt** betekent dat alle drie de pdf’s op deze Mac staan. Klik op een titel
+  om een pdf te lezen of op ‘Map’ voor alle bestanden van die vergadering.
+- **Nieuwe opnamen automatisch verwerken** is optioneel. Bij inschakelen worden ook
+  bestaande opnamen van de laatste twee weken verwerkt. Zolang de app open is,
+  controleert hij de agenda elk kwartier. Verder terugbladeren start geen oudere
+  verwerkingen. Uitschakelen laat een lopende verwerking afmaken.
+
+De bestanden staan onder `~/Gemeentevergaderingen/<vergadernummer>/`. Op een
+andere Mac begint dit archief leeg. De app verstuurt het archief en de login niet
+mee met de installatie. De pdf’s zijn automatisch opgesteld en kunnen herkenningsfouten
+bevatten. Controleer belangrijke namen, cijfers en stemmingen in de opname.
 
 | Bestand | Inhoud |
 | --- | --- |
-| `<nummer>-samenvatting.md` | Kort overzicht van de belangrijkste uitkomsten, gericht op één pagina |
-| `<nummer>-verslag.md` | Uitgebreid verslag met argumenten per partij, reacties van het college, stemmingen en toezeggingen. Bij lange vergaderingen is het doel 5 tot 10 pagina’s. |
-| `<nummer>-transcript.txt` | Volledige automatische transcriptie met tijdcodes per opname |
+| `*-samenvatting.pdf` | Belangrijkste uitkomsten voor inwoners |
+| `*-verslag.pdf` | Argumenten per fractie, reacties, stemmingen en toezeggingen. Een aparte afsluiting voor herkenbare bijdragen van PRO. |
+| `*-transcript.pdf` | Volledige automatische transcriptie met tijdcodes per opname |
 
-## Gebruik in Terminal
+De map bevat ook bewerkbare tekst- en Markdown-bestanden. Een bestaande extra
+versie `*-verslag-PRO.pdf` krijgt een eigen knop. De handmatig gecontroleerde
+citaten uit de Begrotingsraad zijn geen automatische audiocontrole voor andere vergaderingen.
 
-Ga naar de projectmap en kies één van deze opdrachten.
+## Gegevens en software
+
+FFmpeg en Whisper small draaien lokaal. De tijdelijke audio kost ongeveer 115 MB
+per uur en wordt na verwerking verwijderd. ChatGPT ontvangt de transcripttekst
+voor de samenvatting en het verslag. Lange transcripties worden in delen verwerkt.
+De openbare kalender en de opnamen komen van NotuBiz. Er is geen achtergrondservice,
+OpenShift-installatie of Telegram-koppeling.
+
+## Ontwikkeling
+
+Gebruik Python 3.12 en `uv pip install -r requirements.txt` in een lokale omgeving.
+De bronversie vereist ook FFmpeg en de Codex CLI in PATH. Start `python gui.py`
+of gebruik `./Start.command` voor de opdrachtregel. Beide kopiëren bekende oude
+resultaten uit `transcripties/` zonder bestanden te overschrijven.
 
 ```sh
-cd ~/git/gemeente-transcriptie
-./Start.command                         # Eén controle
-./Start.command --volgen                # Elk kwartier tot Ctrl+C
-./Start.command --vanaf 2026-12-01      # Ook eerdere vergaderingen
-./Start.command --vergadering 1444348    # Hele Begrotingsraad van 10 november 2026
+./Start.command                         # controle vanaf 24 december 2026
+./Start.command --volgen                # elk kwartier tot Ctrl+C
+./Start.command --vanaf 2026-12-01
+./Start.command --vergadering 1444348
+.venv/bin/python -m unittest -v
 ```
 
-[Motie M5.6](https://heemskerk.raadsinformatie.nl/vergadering/1444348#ai_10746642)
-heeft geen eigen begin- of eindtijd in de bron. De tool verwerkt de hele vergadering.
-De [commissie van 21 januari 2027](https://heemskerk.raadsinformatie.nl/vergadering/1575480)
-valt binnen de standaardperiode zodra de opname beschikbaar is.
-
-## Wat gebeurt er met de gegevens?
-
-- De tool haalt openbare opnamen op met ffmpeg. Voor een lange vergadering is
-  veel downloadverkeer en tijdelijk circa 115 MB schijfruimte per uur audio nodig.
-- Faster Whisper small zet de audio lokaal om naar Nederlands. Het model
-  wordt bij eerste gebruik gedownload. De tijdelijke audio wordt na verwerking verwijderd.
-- De tool geeft de transcripttekst via `codex exec` aan OpenAI met je bestaande
-  ChatGPT-login. Voor lange transcripties maakt de tool eerst gedetailleerde
-  notities per deel. Die vormen de gedeelde bron voor beide versies. Dit verbruikt
-  je Codex-gebruikslimiet. Er is geen aparte API-sleutel nodig.
-- Controleer namen, bedragen en stemmingen aan de hand van de opname.
-  Alle drie de bestanden zijn automatisch opgesteld en kunnen fouten bevatten.
-- Afgeronde vergaderingen worden overgeslagen. Bij een bestaand transcript
-  vult de tool alleen ontbrekende of lege versies aan. Een eerder gemaakte korte
-  samenvatting blijft dus intact als je het uitgebreide verslag toevoegt. Gebruik voor oudere
-  vergaderingen opnieuw dezelfde optie. De map transcripties blijft buiten Git.
-- De tool start geen server en installeert geen achtergrondtaak. Tijdens slaapstand
-  pauzeert de verwerking. Bij de volgende start kijkt de tool opnieuw terug.
-
-## Benodigdheden
-
-macOS met ffmpeg, uv en de Codex CLI. Meld je met `codex login` aan via ChatGPT.
-De starter maakt zo nodig een lokale Python 3.12-omgeving met faster-whisper.
-Voer de tests uit met `.venv/bin/python -m unittest -v`.
+Bouw op een Apple Silicon-Mac met Rosetta, Xcode Command Line Tools en uv via
+`packaging/release.sh`. Dit maakt `dist/Raadsmap.dmg`. De zelftest gebruikt
+de eerste 25 seconden van een openbare opname en geen ChatGPT-tegoed.
+De distributie bevat alleen de geselecteerde applicatieonderdelen, modelbestanden,
+licenties en een korte installatiehandleiding. De ontwikkelomgeving en lokale
+resultaten vallen buiten de schijfkopie.

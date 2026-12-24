@@ -7,7 +7,7 @@ codex login status 2>&1 | grep -q 'using ChatGPT' || { echo "Log eerst in via co
 if [[ ! -x .venv/bin/python ]]; then
     uv venv --python 3.12 .venv
 fi
-if ! .venv/bin/python -c 'import faster_whisper' 2>/dev/null; then
-    uv pip install --python .venv/bin/python faster-whisper==1.2.1
+if ! .venv/bin/python -c "import faster_whisper, reportlab, certifi, filelock" 2>/dev/null; then
+    uv pip install --python .venv/bin/python -r requirements.txt
 fi
 exec .venv/bin/python app.py "$@"

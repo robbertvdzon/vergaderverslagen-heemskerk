@@ -41,17 +41,18 @@ class Tests(unittest.TestCase):
             app.process(1575480)
             app.process(1575480)
             transcribe.assert_called_once()
-            self.assertIn('Zwembad akkoord', (app.DATA / '1575480-samenvatting.md').read_text())
-            self.assertIn('Zwembad akkoord', (app.DATA / '1575480-verslag.md').read_text())
-            self.assertIn(text, (app.DATA / '1575480-transcript.txt').read_text())
+            self.assertIn('Zwembad akkoord', (app.DATA / '1575480' / '1575480-samenvatting.md').read_text())
+            self.assertIn('Zwembad akkoord', (app.DATA / '1575480' / '1575480-verslag.md').read_text())
+            self.assertIn(text, (app.DATA / '1575480' / '1575480-transcript.txt').read_text())
 
     def test_retry_after_login_failure(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
                 patch.object(app, 'api') as api, patch.object(app, 'chatgpt', side_effect=[RuntimeError, 'Kort', 'Lang']):
-            (app.DATA / '42-transcript.txt').write_text('Voorbeeld')
+            (app.DATA / '42').mkdir()
+            (app.DATA / '42' / '42-transcript.txt').write_text('Voorbeeld')
             with self.assertRaises(RuntimeError):
                 app.process(42)
-            self.assertFalse((app.DATA / '42-samenvatting.md').exists())
+            self.assertFalse((app.DATA / '42' / '42-samenvatting.md').exists())
             self.assertTrue(app.process(42))
             api.assert_not_called()
 
@@ -65,10 +66,11 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
                 patch.object(app, 'api') as api, \
                 patch.object(app, 'chatgpt', side_effect=['Kort', RuntimeError, 'Uitgebreid']) as chat:
-            (app.DATA / '42-transcript.txt').write_text('Originele bron')
+            (app.DATA / '42').mkdir()
+            (app.DATA / '42' / '42-transcript.txt').write_text('Originele bron')
             with self.assertRaises(RuntimeError):
                 app.process(42)
-            brief = app.DATA / '42-samenvatting.md'
+            brief = app.DATA / '42' / '42-samenvatting.md'
             first = brief.read_bytes()
             self.assertTrue(app.process(42))
             self.assertFalse(app.process(42))
@@ -80,9 +82,45 @@ class Tests(unittest.TestCase):
     def test_missing_summary_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
                 patch.object(app, 'chatgpt', return_value='Kort') as chat:
-            (app.DATA / '42-transcript.txt').write_text('Bron')
-            report = app.DATA / '42-verslag.md'
+            (app.DATA / '42').mkdir()
+            (app.DATA / '42' / '42-transcript.txt').write_text('Bron')
+            report = app.DATA / '42' / '42-verslag.md'
             report.write_text('Bestaand verslag')
             self.assertTrue(app.process(42))
             self.assertEqual(report.read_text(), 'Bestaand verslag')
             chat.assert_called_once_with('Bron', app.SHORT)
+
+    def test_calendar_boundary_and_duplicate(self):
+        older = EVENT | {'start_dates': {'start_date': {'@attributes': {'date': '2027-01-06'}}}}
+        with patch.object(app, 'api', return_value={'events': {'event': [older, EVENT, EVENT]}}):
+            self.assertEqual(len(list(app.calendar(DAY, date(2027, 1, 7)))), 1)
+
+    def test_import_only_known_files_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            dest = src / 'nieuw'
+            (src / '1-transcript.txt').write_text('tekst')
+            (src / '1-verslag-PRO.pdf').write_bytes(b'%PDF')
+            (src / 'audio.wav').write_bytes(b'audio')
+            app.import_previous(src, dest)
+            (src / '1-transcript.txt').write_text('later gewijzigd')
+            app.import_previous(src, dest)
+            self.assertEqual((dest/'1'/'1-transcript.txt').read_text(), 'tekst')
+            self.assertEqual(set(app.pdfs(dest, 1)), {'verslag-PRO'})
+            self.assertFalse((dest/'1'/'audio.wav').exists())
+
+    def test_restore_missing_pdfs_offline(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
+                patch.object(app, 'chatgpt') as chat, patch.object(app, 'api') as api:
+            path = app.DATA / '42'
+            path.mkdir()
+            (path/'42-transcript.txt').write_text('Titel\n[00:00:01] Welkom & hallo <iedereen>')
+            (path/'42-verslag.md').write_text('Titel\n## Test\n| Nummer | Uitslag |\n|---|---|\n|1|Akkoord|')
+            (path/'42-samenvatting.md').write_text('Titel\n**Kern**')
+            self.assertTrue(app.process(42))
+            self.assertFalse(app.process(42))
+            self.assertEqual(set(app.pdfs(app.DATA, 42)), set(app.DOCUMENTS))
+            for file in app.pdfs(app.DATA, 42).values():
+                self.assertTrue(file.read_bytes().startswith(b'%PDF'))
+            chat.assert_not_called()
+            api.assert_not_called()

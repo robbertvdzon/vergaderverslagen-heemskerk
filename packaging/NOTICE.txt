@@ -1,0 +1,9 @@
+Raadsmap includes separately executable components and dynamically linked libraries.
+OpenAI Codex CLI 0.164.0 (Apache 2.0) https://github.com/openai/codex
+Whisper small, OpenAI (MIT) https://github.com/openai/whisper
+CTranslate2 model conversion https://huggingface.co/Systran/faster-whisper-small
+FFmpeg 9.0 (GPL build) from imageio-ffmpeg 0.8.2
+https://github.com/imageio/imageio-ffmpeg and https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz
+PySide6 and Qt 6.8.3 (LGPL) https://download.qt.io/archive/qt/6.8/6.8.3/
+Python 3.12.13 https://www.python.org/downloads/source/
+Other notices and licenses are supplied in the Licenses directory.
