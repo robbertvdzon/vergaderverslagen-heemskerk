@@ -14,9 +14,10 @@ De gebruikslimieten van de gebruiker gelden.
 
 ## Gebruik
 
-Raadsmap toont de openbare NotuBiz-agenda van Heemskerk vanaf de datum twee weken
-geleden tot en met vandaag. Met ‘2 weken eerder’ groeit de periode telkens met
-veertien dagen. ‘Vandaag’ herstelt het oorspronkelijke bereik. ‘Bron’ opent de agenda.
+Raadsmap toont de afgelopen maand met vandaag bovenaan. Elke dag heeft één rij.
+Een streep scheidt de weken. ‘Laad meer’ voegt telkens een maand toe.
+‘Bron’ opent de agenda. Onder ‘Laatst verwerkt’ blijven de pdf’s van de laatst
+verwerkte vergadering beschikbaar, ook buiten de getoonde periode.
 
 - **Geen opname** betekent dat de bron nog geen openbare opname vermeldt.
 - **Verwerken** downloadt de opname en maakt de documenten. Laat de app open.
