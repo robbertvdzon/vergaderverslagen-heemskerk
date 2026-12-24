@@ -1,5 +1,6 @@
 """Raadsmap • lokaal vergaderarchief voor macOS."""
 from collections import defaultdict
+import calendar
 import json
 import logging
 import subprocess
@@ -11,52 +12,42 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtSvgWidgets import QSvgWidget
 
 import app
-from documents import DOCUMENTS, folder, pdfs, import_previous, complete_pdfs
+from documents import DOCUMENTS, folder, pdfs, import_previous, migrate_archive
 
-MONTHS = "jan feb mrt apr mei jun jul aug sep okt nov dec".split()
-DAYS = "ma di wo do vr za zo".split()
+MONTHS = "Januari Februari Maart April Mei Juni Juli Augustus September Oktober November December".split()
+DAYS = "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag".split()
 STYLE = """
-QWidget {color:#212b40;font:13px 'Helvetica Neue'}
-QMainWindow, #body, QScrollArea, #list {background:#fff;border:0}
+QWidget {color:#253b34;font:14px 'Helvetica Neue'}
+QMainWindow, QDialog, #body, QScrollArea {background:#fdfbf4;border:0}
 QLabel {background:transparent}
-#title {font-size:26px;font-weight:700;letter-spacing:-0.6px}
-#latest {background:#f1f3ff;border-radius:12px}
-#caption {font-size:12px;font-weight:600;color:#5055a5}
-#columns {background:#f3f5f8;border-radius:6px}
-#columns QLabel {font-size:12px;font-weight:600;color:#546176}
-#empty, #meeting {background:white;border-top:1px solid #eef0f4}
-#week {background:white;border-top:2px solid #c9d1df}
-#name {font-size:14px;font-weight:600}
-#latest #name {font-size:16px}
-#date {font-weight:600}
-#quiet {font-size:12px;color:#788599}
-#muted {color:#606e84}
-#status, #ready, #todo {font-size:12px;font-weight:500;color:#68768a}
-#ready, #online {color:#087557}
-#todo {color:#4951ac}
-QPushButton {background:white;border:1px solid #dce1ea;border-radius:7px;padding:7px 12px;font-weight:500}
-QPushButton:hover {background:#eef1ff;border-color:#a6ade4}
-QPushButton:pressed {background:#dce1ff}
-QPushButton:disabled {color:#8090a7}
-QPushButton#primary {background:#5159bf;color:white;border:0;font-weight:600}
-QPushButton#primary:hover {background:#383f9c}
-QPushButton#primary:disabled {background:#adb4d0}
-QPushButton#link {color:#3f479f;border:1px solid #dfe3fa;padding:8px 10px}
-QPushButton#source, QPushButton#online {background:transparent;border:0;padding:5px;color:#566680}
-QPushButton#online {color:#087557}
-QPushButton#source:hover, QPushButton#online:hover {background:#edf1f8}
-#switch {background:#edf0f5;border-radius:8px}
-#switch QPushButton {border:none;background:transparent;color:#546176;padding:5px 13px;border-radius:6px}
-#switch QPushButton:checked {background:#fff;color:#232e47;font-weight:600}
-QPushButton:focus {border:1px solid #8991e0}
+#month {font:49px 'Iowan Old Style'}
+#year {font:italic 49px 'Iowan Old Style'; color:#a5381c}
+#rule {background:#253b34}
+#dow {font-weight:600;font-size:13px;padding-left:9px}
+#meeting {font:26px 'Iowan Old Style'}
+#muted {color:#646556;font-size:13px}
+QPushButton {background:transparent;border:0;border-radius:4px;padding:5px 7px;font-size:13px;font-weight:500}
+QPushButton:hover {background:#eeeadd}
+QPushButton:pressed {background:#e8dfcd}
+QPushButton:disabled {color:#aaa89f}
+QPushButton#primary {background:#a53e22;color:white;padding:8px 18px;font-weight:600;border-radius:6px}
+QPushButton#primary:hover {background:#882d15}
+QPushButton#primary:disabled {background:#b3ada3}
+QPushButton#link {color:#a5381c;border-bottom:1px solid #a5381c;border-radius:0;padding:4px 1px}
+QPushButton#map {color:#a5381c}
+QPushButton#nav {font:23px 'Helvetica Neue';border:1px solid #cdcbbb;border-radius:16px;padding:0 0 3px 0}
+QPushButton#source {color:#646556}
+QPushButton#online {color:#216643}
+QPushButton#slot {color:#a5381c;border:1px solid #cfcdbf}
+QPushButton#slot:checked {background:#a53e22;color:white}
+QPushButton:focus {border:1px solid #ad512d}
 QCheckBox {spacing:7px}
-QScrollBar:vertical {background:#fff;width:10px;margin:0}
-QScrollBar::handle:vertical {background:#c9d0dc;min-height:32px;border-radius:4px;margin:1px}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0}
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:none}
 """
+CASTLE = (Path(__file__).parent / "castle.svg").read_bytes()
 
 
 def label(text, name="", wrap=False):
@@ -89,7 +80,7 @@ def open_path(path):
 
 
 def fmt(day):
-    return f"{day.day} {MONTHS[day.month-1]} {day.year}"
+    return f"{day.day} {MONTHS[day.month-1].lower()} {day.year}"
 
 
 def login_ok():
@@ -135,12 +126,106 @@ def status(files, recorded):
     return "Te verwerken" if recorded else "Geen opname"
 
 
+def short_title(title):
+    for text, summary in (
+        ("Begrotingsraad", "Begroting"), ("Fractievergaderingen", "Fracties"),
+        ("Rekenkamer", "Rekenkamer"), ("Veiligheid en openbare orde", "Veiligheid"),
+        ("sociaal domein", "Sociaal domein"), ("regio IJmond", "IJmond"),
+        ("Raadsvergadering", "Raad"),
+    ):
+        if text.casefold() in title.casefold():
+            return summary
+    return title.removeprefix("Commissie ").removeprefix("Raadsinformatiebijeenkomst ").split(",")[0]
+
+
+def rule():
+    line = W.QFrame()
+    line.setObjectName("rule")
+    line.setFixedHeight(2)
+    return line
+
+
+def svg_icon(path):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" '
+           'fill="none" stroke="#83381e" stroke-width="1.6" stroke-linejoin="round" '
+           f'stroke-linecap="round"><path d="{path}"/></svg>')
+    renderer = QSvgRenderer(svg.encode())
+    pix = G.QPixmap(36, 36)
+    pix.fill(C.Qt.transparent)
+    with G.QPainter(pix) as painter:
+        renderer.render(painter)
+    pix.setDevicePixelRatio(2)
+    return G.QIcon(pix)
+
+
+class DayCell(W.QAbstractButton):
+    def __init__(self):
+        super().__init__()
+        self.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Expanding)
+        self.setAttribute(C.Qt.WA_Hover)
+        self.setMinimumHeight(47)
+
+    def bind(self, day, entries, current, selected, today, processed):
+        self.processed = processed
+        self.day = day
+        self.entries = entries
+        self.current = current
+        self.selected = selected
+        self.today = today
+        self.setEnabled(bool(entries))
+        self.setCursor(C.Qt.PointingHandCursor if entries else C.Qt.ArrowCursor)
+        description = " · ".join(f"{e['time']} {e['title']}" for e in entries)
+        self.setToolTip(description)
+        self.setAccessibleName(f"{fmt(day)} {description}")
+        self.update()
+
+    def paintEvent(self, event):
+        with G.QPainter(self) as p:
+            color = "#f6f3e8" if self.day.weekday() > 4 else "#fdfbf4"
+            if self.selected:
+                color = "#a53e22"
+            elif self.isEnabled() and self.underMouse():
+                color = "#f7e8d9"
+            p.fillRect(self.rect(), G.QColor(color))
+            p.setPen(G.QColor("#cfcdbf"))
+            p.drawLine(0, 0, self.width(), 0)
+            if self.day.weekday():
+                p.drawLine(0, 0, 0, self.height())
+            if self.hasFocus():
+                p.setPen(G.QColor("#ecb393"))
+                p.drawRect(self.rect().adjusted(2, 2, -3, -3))
+            ink = "#253b34" if self.current else "#a5a598"
+            p.setPen(G.QColor("#ffffff" if self.selected else ink))
+            number = G.QFont("Iowan Old Style")
+            number.setPixelSize(18)
+            p.setFont(number)
+            p.drawText(9, 20, str(self.day.day))
+            caption = G.QFont("Helvetica Neue")
+            caption.setPixelSize(12)
+            caption.setWeight(G.QFont.DemiBold)
+            p.setFont(caption)
+            p.setPen(G.QColor("#ffffff" if self.selected else "#a5381c"))
+            if self.today:
+                p.drawText(self.rect().adjusted(0, 6, -8, 0), C.Qt.AlignTop | C.Qt.AlignRight, "Vandaag")
+            elif self.processed:
+                p.drawText(self.rect().adjusted(0, 6, -9, 0), C.Qt.AlignTop | C.Qt.AlignRight, "✓")
+            if self.entries:
+                titles = [short_title(e["title"]) for e in self.entries]
+                available = self.width()-15
+                if len(titles) > 1 and self.height() < 58:
+                    titles = [f"{len(titles)} afspraken"]
+                elif len(titles) > 2:
+                    titles = [titles[0], f"+ {len(titles)-1} andere"]
+                for i, text in enumerate(titles):
+                    p.drawText(9, 38 + i * 15, p.fontMetrics().elidedText(text, C.Qt.ElideRight, available))
+
+
 class Window(W.QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Raadsmap · Heemskerk")
         self.resize(1020, 750)
-        self.setMinimumSize(820, 550)
+        self.setMinimumSize(800, 645)
         self.events = Events()
         self.events.result.connect(self.dispatch)
         self.pool = C.QThreadPool(self)
@@ -151,7 +236,8 @@ class Window(W.QMainWindow):
         self.choice = None
         self.latest_mid = None
         self.resume_mid = None
-        self.months = 1
+        self.today = self.month = self.selected = None
+        self.revision = 0
         self.active = None
         self.recorded = {}
         self.queue = []
@@ -165,90 +251,95 @@ class Window(W.QMainWindow):
         body.setObjectName("body")
         self.setCentralWidget(body)
         layout = W.QVBoxLayout(body)
-        layout.setContentsMargins(24, 20, 24, 16)
-        layout.setSpacing(14)
-        banner = W.QFrame()
-        banner.setObjectName("head")
-        top = row(banner)
-        top.addWidget(label("Vergaderingen", "title"))
-        top.addStretch()
-        self.login = button("ChatGPT controleren…", self.signin)
-        self.login.setEnabled(False)
-        top.addWidget(self.login)
-        top.addWidget(button("Archiefmap", lambda: open_path(app.DATA)))
-        layout.addWidget(banner)
-        self.refresh_btn = button("Vernieuwen", self.refresh)
-        top.addWidget(self.refresh_btn)
-        self.latest = W.QFrame()
-        self.latest.setObjectName("latest")
-        self.latest_line = row(self.latest)
-        self.latest_line.setContentsMargins(18, 16, 18, 16)
-        layout.addWidget(self.latest)
+        layout.setContentsMargins(36, 12, 36, 13)
+        layout.setSpacing(0)
         toolbar = row()
-        self.period = label("", "name")
-        toolbar.addWidget(self.period)
-        self.count = label("", "muted")
-        toolbar.addWidget(self.count)
+        self.latest = button("", self.jump_latest, "source")
+        self.setFocusPolicy(C.Qt.StrongFocus)
+        toolbar.addWidget(self.latest)
         toolbar.addStretch()
-        switch = W.QFrame()
-        switch.setObjectName("switch")
-        modes = row(switch)
-        modes.setContentsMargins(3, 3, 3, 3)
-        modes.setSpacing(2)
-        self.compact = button("Vergaderdagen", self.change_view)
-        self.all_days = button("Alle dagen", self.change_view)
-        for option in (self.compact, self.all_days):
-            option.setCheckable(True)
-            option.setAutoExclusive(True)
-            modes.addWidget(option)
-        self.all_days.setChecked((app.DATA / ".alledagen").exists())
-        self.compact.setChecked(not self.all_days.isChecked())
-        toolbar.addWidget(switch)
+        self.current_btn = button("Deze maand", self.go_current, "source")
+        toolbar.addWidget(self.current_btn)
+        self.refresh_btn = button("Vernieuwen", self.refresh, "source")
+        toolbar.addWidget(self.refresh_btn)
+        self.settings = W.QDialog(self)
+        self.settings.setWindowTitle("Raadsmap · Instellingen")
+        settings_layout = W.QVBoxLayout(self.settings)
+        settings_layout.setContentsMargins(24, 20, 24, 20)
+        settings_layout.setSpacing(12)
+        settings_btn = button("", self.settings.show)
+        settings_btn.setIcon(svg_icon("M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"))
+        settings_btn.setAccessibleName("Instellingen")
+        settings_btn.setToolTip("ChatGPT, automatisch verwerken en archiefmap")
+        toolbar.addWidget(settings_btn)
         layout.addLayout(toolbar)
-        table = W.QVBoxLayout()
-        table.setSpacing(0)
-        header = W.QFrame()
-        header.setObjectName("columns")
-        grid = self.columns(header)
-        for col, text in enumerate(("Datum", "Tijd", "Vergadering", "Status", "Actie")):
-            grid.addWidget(label(text), 0, col)
-        header.setFixedHeight(31)
-        table.addWidget(header)
-        self.scroll = W.QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        bar = self.scroll.verticalScrollBar()
-        bar.rangeChanged.connect(lambda low, high: grid.setContentsMargins(
-            14, 3, 14 + (bar.sizeHint().width() if high > low else 0), 3))
-        table.addWidget(self.scroll, 1)
-        layout.addLayout(table, 1)
-        controls = row()
-        self.older = button("Laad meer", self.load_more)
-        self.older.setToolTip("Toon een maand extra")
-        controls.addWidget(self.older)
-        controls.addStretch()
+        mast = row()
+        self.month_label = label("", "month")
+        self.year_label = label("", "year")
+        mast.addWidget(self.month_label)
+        mast.addWidget(self.year_label)
+        self.older = button("‹", lambda: self.move_month(-1), "nav")
+        self.newer = button("›", lambda: self.move_month(1), "nav")
+        for b, title in ((self.older, "Vorige maand"), (self.newer, "Volgende maand")):
+            b.setFixedSize(32, 32)
+            b.setToolTip(title)
+            b.setAccessibleName(title)
+            mast.addWidget(b)
+        mast.addStretch()
+        self.castle = QSvgWidget()
+        self.castle.load(C.QByteArray(CASTLE))
+        self.castle.setFixedSize(312, 80)
+        mast.addWidget(self.castle, 0, C.Qt.AlignBottom)
+        layout.addLayout(mast)
+        layout.addWidget(rule())
+        grid = W.QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(0)
+        for col, day in enumerate(DAYS):
+            heading = label(day[:2].capitalize(), "dow")
+            heading.setFixedHeight(31)
+            grid.addWidget(heading, 0, col)
+            grid.setColumnStretch(col, 1)
+        self.grid = grid
+        self.cells = []
+        for i in range(42):
+            cell = DayCell()
+            cell.clicked.connect(lambda checked=False, c=cell: self.pick(c.entries[0]["mid"]))
+            grid.addWidget(cell, 1 + i//7, i%7)
+            self.cells.append(cell)
+        layout.addLayout(grid, 1)
+        layout.addWidget(rule())
+        self.details = W.QVBoxLayout()
+        self.details.setContentsMargins(0, 12, 0, 5)
+        self.details.setSpacing(3)
+        layout.addLayout(self.details)
         self.info = label("", "muted", True)
+        self.info.setAlignment(C.Qt.AlignRight)
         self.events.progress.connect(self.info.setText)
         self.logger = Progress(self.events)
         logging.getLogger().addHandler(self.logger)
         logging.getLogger().setLevel(logging.INFO)
-        controls.addWidget(self.info, 2)
-        layout.addLayout(controls)
-        bottom = row()
+        layout.addWidget(self.info)
+        self.login = button("ChatGPT controleren…", self.signin)
+        self.login.setEnabled(False)
+        settings_layout.addWidget(self.login)
+        self.model_btn = button("Tekstmodel", self.model_details, "source")
+        self.model_btn.setEnabled(False)
+        settings_layout.addWidget(self.model_btn)
         self.auto = W.QCheckBox("Nieuwe opnamen automatisch verwerken")
         self.auto.setChecked((app.DATA / ".automatisch").is_file())
         self.auto.toggled.connect(self.toggle_auto)
-        bottom.addWidget(self.auto)
-        bottom.addStretch()
-        self.model_btn = button("Tekstmodel", self.model_details, "source")
-        self.model_btn.setEnabled(False)
-        bottom.addWidget(self.model_btn)
-        bottom.addWidget(button("Uitleg", self.explain))
-        layout.addLayout(bottom)
+        self.settings.setModal(True)
+        settings_layout.addWidget(self.auto)
+        settings_layout.addWidget(label("Audio blijft lokaal. Het transcript gaat naar ChatGPT.", "muted"))
+        settings_layout.addWidget(button("Archiefmap", lambda: open_path(app.DATA)))
+        settings_layout.addWidget(button("Uitleg", self.explain))
         self.timer = C.QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(900000)
         self.refresh()
         self.submit(login_ok, self.set_login)
+        self.setFocus()
 
     @C.Slot(object, object)
     def dispatch(self, callback, value):
@@ -258,11 +349,11 @@ class Window(W.QMainWindow):
         self.pool.start(Job(self.events, fn, callback))
 
     def explain(self):
-        W.QMessageBox.information(self, "Over Raadsmap",
-            "Raadsmap toont openbare vergaderingen van Heemskerk van de afgelopen maand. Kies ‘Laad meer’ om "
-            "een maand verder terug te kijken. Alleen bij een openbare opname kan de verwerking starten.\n\n"
+        W.QMessageBox.information(self.settings, "Over Raadsmap",
+            "Blader met de pijlen door de kalender. Kies een vergaderdag en eventueel een tijdstip. "
+            "‘Laatst verwerkt’ opent de laatste vergadering met drie pdf’s.\n\n"
             "Bij het starten vraagt Raadsmap het standaardmodel om een licht tekstmodel te kiezen. "
-            "Klik onderaan op het tekstmodel voor de toelichting.\n\n"
+            "Klik in Instellingen op het tekstmodel voor de toelichting.\n\n"
             "Whisper zet de audio op deze Mac om in tekst. Voor de samenvatting en het verslag gaat "
             "het transcript via Codex naar je eigen ChatGPT-account. Je gebruikslimiet geldt. "
             "Controleer belangrijke feiten in de opname.\n\n"
@@ -279,18 +370,9 @@ class Window(W.QMainWindow):
             path.unlink(missing_ok=True)
             self.queue.clear()
 
-    def change_view(self):
-        path = app.DATA / ".alledagen"
-        if self.all_days.isChecked():
-            path.touch()
-        else:
-            path.unlink(missing_ok=True)
-        self.draw()
-        self.scroll.verticalScrollBar().setValue(0)
-
     def model_details(self):
         if self.choice:
-            dialog = W.QMessageBox(self)
+            dialog = W.QMessageBox(self.settings)
             dialog.setWindowTitle("Modelkeuze")
             dialog.setTextFormat(C.Qt.PlainText)
             dialog.setText("Tekstmodel · " + (self.choice.model or "Codex-standaard"))
@@ -351,51 +433,78 @@ class Window(W.QMainWindow):
 
         self.submit(sign, self.set_login)
 
-    def load_more(self):
-        self.months += 1
+    def go_current(self):
+        self.show_month(datetime.now(app.TZ).date().replace(day=1))
+
+    def move_month(self, offset):
+        self.show_month(C.QDate(self.month).addMonths(offset).toPython())
+
+    def jump_latest(self):
+        if self.latest_mid in self.entries:
+            entry = self.entries[self.latest_mid]
+            self.show_month(date.fromisoformat(entry["day"]).replace(day=1), self.latest_mid)
+        elif self.latest_mid:
+            open_path(folder(app.DATA, self.latest_mid))
+
+    def show_month(self, month, mid=None):
+        self.month = month
+        self.selected = mid
         self.refresh()
 
     def refresh(self):
-        if self.loading:
-            return
-        self.today = datetime.now(app.TZ).date()
-        self.start = C.QDate(self.today).addMonths(-self.months).toPython()
-        self.period.setText(fmt(self.start) + "   —   " + fmt(self.today))
+        today = datetime.now(app.TZ).date()
+        if self.month is None or (self.month == self.today.replace(day=1) and today != self.today):
+            self.month = today.replace(day=1)
+        self.today = today
+        self.cutoff = self.today - timedelta(weeks=2)
+        self.last = min(self.today, C.QDate(self.month).addMonths(1).toPython() - timedelta(days=1))
         self.loading = True
-        self.recorded.clear()
-        self.queue.clear()
-        for b in (self.older, self.refresh_btn):
-            b.setEnabled(False)
+        self.refresh_btn.setEnabled(False)
+        self.revision += 1
+        revision = self.revision
+        month, last, cutoff = self.month, self.last, self.cutoff
         self.draw()
-        self.submit(lambda: list(app.calendar(self.today, self.start)), self.loaded)
+        self.submit(lambda: list(app.calendar(last, month)),
+                    lambda value: self.loaded(value, revision, month, last))
+        # Keep the automatic two-week check independent of the month being browsed.
+        if last < today or cutoff < month:
+            end = today if last < today else month - timedelta(days=1)
+            start = max(cutoff, last + timedelta(days=1)) if last < today else cutoff
+            self.submit(lambda: list(app.calendar(end, start)),
+                        lambda value: self.loaded(value, revision, start, end))
 
     def visible_entries(self):
         return sorted((e for e in self.entries.values()
-                       if self.start.isoformat() <= e["day"] <= self.today.isoformat()),
+                       if self.month.isoformat() <= e["day"] <= self.last.isoformat()),
                       key=lambda x: (x["day"], x["time"]), reverse=True)
 
-    def loaded(self, result):
-        self.loading = False
-        self.older.setEnabled(True)
-        self.refresh_btn.setEnabled(True)
+    def loaded(self, result, revision, start, end):
+        if revision != self.revision:
+            return
+        foreground = start == self.month
+        if foreground:
+            self.loading = False
+            self.refresh_btn.setEnabled(True)
         if isinstance(result, Exception):
-            self.info.setText("Kalender niet bereikbaar. Opgeslagen vergaderingen blijven beschikbaar. Kies Vernieuwen.")
+            if not self.busy:
+                self.info.setText("Agenda niet bereikbaar. Opgeslagen vergaderingen blijven beschikbaar.")
             self.draw()
             return
-        if not self.busy:
+        if foreground and not self.busy:
             self.info.setText("Bijgewerkt om " + datetime.now().strftime("%H:%M"))
-        for e in self.visible_entries():
-            self.entries.pop(e["mid"], None)
+        for mid, entry in list(self.entries.items()):
+            if start.isoformat() <= entry["day"] <= end.isoformat() and not pdfs(app.DATA, mid):
+                self.entries.pop(mid)
         self.entries.update((e["mid"], e) for e in result)
         app.save(self.cache, json.dumps(list(self.entries.values())))
-        self.draw()
-        for e in self.visible_entries():
+        for e in result:
             mid = e["mid"]
             if mid in self.pending or DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys():
                 continue
             self.pending.add(mid)
             self.submit(lambda m=mid: bool(app.recording(m)[1]),
                         lambda available, m=mid: self.received(m, available))
+        self.draw()
 
     def received(self, mid, available):
         self.pending.discard(mid)
@@ -406,10 +515,10 @@ class Window(W.QMainWindow):
     def enqueue_recent(self):
         if self.selecting or not self.auto.isChecked() or not self.signed_in:
             return
-        cutoff = (self.today-timedelta(weeks=2)).isoformat()
-        for e in self.visible_entries():
+        cutoff = self.cutoff.isoformat()
+        for e in self.entries.values():
             mid = e["mid"]
-            if (e["day"] >= cutoff and self.recorded.get(mid) and mid != self.active
+            if (cutoff <= e["day"] <= self.today.isoformat() and self.recorded.get(mid) and mid != self.active
                     and mid not in self.queue and not DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys()):
                 self.queue.append(mid)
         self.next_job()
@@ -449,144 +558,125 @@ class Window(W.QMainWindow):
         self.draw()
         self.next_job()
 
-    @staticmethod
-    def columns(frame):
-        grid = W.QGridLayout(frame)
-        grid.setContentsMargins(14, 3, 14, 3)
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(4)
-        for col, width in enumerate((110, 44, 0, 136, 108)):
-            grid.setColumnMinimumWidth(col, width)
-        grid.setColumnStretch(2, 1)
-        return grid
+    def pick(self, mid):
+        self.selected = mid
+        self.draw()
 
-    def documents(self, line, mid, files):
-        for key, path in files.items():
-            b = button(DOCUMENTS.get(key, "PRO") + " ↗", lambda p=path: open_path(p), "link")
-            b.setToolTip(f"Open pdf • {path.name}")
-            line.addWidget(b)
-        line.addWidget(button("Map", lambda: open_path(folder(app.DATA, mid)), "link"))
-
-    def show_latest(self):
-        latest = None
+    def update_latest(self):
+        completed = []
         for directory in app.DATA.iterdir():
             if not directory.name.isdecimal() or not directory.is_dir():
                 continue
             mid = int(directory.name)
             files = pdfs(app.DATA, mid)
             if DOCUMENTS.keys() <= files.keys():
-                stamp = max(path.stat().st_mtime_ns for path in files.values())
-                if latest is None or stamp > latest[0]:
-                    latest = stamp, mid, files
-        key = (latest, self.entries.get(latest[1]) if latest else None)
-        if getattr(self, "latest_key", None) == key:
-            return
-        self.latest_key = key
-        self.latest_mid = latest[1] if latest else None
-        while self.latest_line.count():
-            widget = self.latest_line.takeAt(0).widget()
-            widget.hide()
-            widget.deleteLater()
-        self.latest.setVisible(latest is not None)
-        if latest is None:
-            return
-        _, mid, files = latest
-        entry = self.entries.get(mid)
-        if entry:
-            title = entry["title"].removeprefix("Raadsvergadering ")
-        else:
-            title = f"Vergadering {mid}"
-            try:
-                with files["transcript"].with_suffix(".txt").open() as source:
-                    title = source.readline(160).strip() or title
-            except (OSError, UnicodeError):
-                pass
-        summary = W.QWidget()
-        stack = W.QVBoxLayout(summary)
-        stack.setContentsMargins(0, 0, 0, 0)
-        stack.setSpacing(3)
-        stack.addWidget(label("Laatst verwerkt" + ("   ·   " + fmt(date.fromisoformat(entry["day"])) if entry else ""), "caption"))
-        stack.addWidget(label(title, "name", True))
-        self.latest_line.addWidget(summary, 1)
-        self.documents(self.latest_line, mid, files)
+                completed.append((max(path.stat().st_mtime_ns for path in files.values()), mid))
+        self.processed = {mid for _, mid in completed}
+        self.latest_mid = max(completed)[1] if completed else None
+        self.latest.setVisible(bool(completed))
+        if completed:
+            entry = self.entries.get(self.latest_mid)
+            title = entry["title"].removeprefix("Raadsvergadering ") if entry else str(self.latest_mid)
+            self.latest.setText("Laatst verwerkt  ·  " + self.latest.fontMetrics().elidedText(
+                title, C.Qt.ElideRight, 290))
 
     def draw(self):
-        self.show_latest()
-        bar = self.scroll.verticalScrollBar()
-        old = bar.value()
-        container = W.QWidget()
-        container.setObjectName("list")
-        rows = W.QVBoxLayout(container)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(0)
+        self.update_latest()
+        self.month_label.setText(MONTHS[self.month.month-1])
+        self.year_label.setText(str(self.month.year))
+        self.newer.setEnabled(self.month < self.today.replace(day=1))
+        self.current_btn.setVisible(self.newer.isEnabled())
         entries = self.visible_entries()
-        self.count.setText("·  " + ("Ophalen…" if self.loading else (
-            "1 vergadering" if len(entries) == 1 else f"{len(entries)} vergaderingen")))
         by_day = defaultdict(list)
-        for entry in entries:
-            by_day[date.fromisoformat(entry["day"])].append(entry)
-        if not entries and self.compact.isChecked():
-            rows.addWidget(label("Agenda ophalen…" if self.loading else
-                                 "Geen vergaderingen gevonden. Kies ‘Laad meer’ voor een eerdere maand.", "muted"))
-        previous = None
-        day = self.today
-        while day >= self.start:
-            if self.compact.isChecked() and day not in by_day:
-                day -= timedelta(days=1)
-                continue
-            frame = W.QFrame()
-            week = previous is not None and previous.isocalendar()[:2] != day.isocalendar()[:2]
-            previous = day
-            meetings = by_day[day]
-            frame.setObjectName("week" if week else "meeting" if meetings else "empty")
-            grid = self.columns(frame)
-            if meetings:
-                padding = 13 if self.compact.isChecked() else 7
-                grid.setContentsMargins(14, padding, 14, padding)
-                grid.setVerticalSpacing(12)
-                frame.setMinimumHeight(58 if self.compact.isChecked() else 44)
-            grid.addWidget(label(f"{DAYS[day.weekday()]}  {fmt(day)}",
-                                 "date" if meetings else "quiet"), 0, 0)
-            for i, entry in enumerate(meetings):
-                self.meeting(grid, 2*i, entry)
-            rows.addWidget(frame, 0, C.Qt.AlignTop)
-            day -= timedelta(days=1)
-        rows.addStretch(1)
-        self.scroll.setWidget(container)
-        bar.setValue(old)
+        for e in reversed(entries):
+            by_day[date.fromisoformat(e["day"])].append(e)
+        if not any(e["mid"] == self.selected for e in entries):
+            self.selected = next((e["mid"] for e in entries if e["mid"] == self.latest_mid),
+                                 entries[0]["mid"] if entries else None)
+        weeks = calendar.Calendar().monthdatescalendar(self.month.year, self.month.month)
+        for n in range(6):
+            self.grid.setRowStretch(n+1, 1 if n < len(weeks) else 0)
+            for col in range(7):
+                cell = self.cells[n*7+col]
+                if n >= len(weeks):
+                    cell.hide()
+                    continue
+                day = weeks[n][col]
+                meetings = by_day[day]
+                cell.bind(day, meetings, day.month == self.month.month,
+                          any(e["mid"] == self.selected for e in meetings), day == self.today,
+                          any(e["mid"] in self.processed for e in meetings))
+                cell.show()
+        self.show_details(by_day)
 
-    def meeting(self, grid, index, entry):
-        mid = entry["mid"]
-        grid.addWidget(label(entry["time"], "muted"), index, 1)
-        title = row()
-        title.addWidget(label(entry["title"], "name", True), 1)
-        title.addWidget(button("Bron ↗", lambda: G.QDesktopServices.openUrl(
-            C.QUrl(f"https://heemskerk.raadsinformatie.nl/vergadering/{mid}")), "source"))
-        grid.addLayout(title, index, 2)
+    def show_details(self, by_day):
+        if self.details.count():
+            old = self.details.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        panel = W.QWidget()
+        panel.setMinimumHeight(113)
+        self.details.addWidget(panel)
+        layout = W.QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        mid = self.selected
+        if mid is None:
+            layout.addWidget(label("Agenda ophalen…" if self.loading else
+                                   "Geen vergaderingen in deze maand.", "muted"))
+            return
+        entry = self.entries[mid]
+        day = date.fromisoformat(entry["day"])
+        if len(by_day[day]) > 1:
+            slots = row()
+            for item in by_day[day]:
+                slot = button(item["time"] + "  " + short_title(item["title"])[:20],
+                              lambda m=item["mid"]: self.pick(m), "slot")
+                slot.setCheckable(True)
+                slot.setChecked(item["mid"] == mid)
+                slot.setToolTip(item["title"])
+                slots.addWidget(slot)
+            slots.addStretch()
+            layout.addLayout(slots)
         files = pdfs(app.DATA, mid)
         state = status(files, self.recorded.get(mid))
         complete = state == "Verwerkt"
         if mid == self.active:
-            state = "Bezig…"
+            state = "Bezig met verwerken…"
         elif mid in self.queue:
             state = "In wachtrij"
         elif mid in self.pending:
-            state = "Controleren…"
-        elif mid in self.recorded and self.recorded[mid] is None:
+            state = "Opname controleren…"
+        elif not complete and mid in self.recorded and self.recorded[mid] is None:
             state = "Opnieuw proberen"
-        style = "ready" if complete else "todo" if state == "Te verwerken" else "status"
-        grid.addWidget(label("●  " + state, style), index, 3, C.Qt.AlignLeft)
+        head = row()
+        head.addWidget(label(entry["title"].removeprefix("Raadsvergadering "), "meeting", True), 1)
+        head.addWidget(button("Bron ↗", lambda: G.QDesktopServices.openUrl(
+            C.QUrl(f"https://heemskerk.raadsinformatie.nl/vergadering/{mid}")), "source"))
+        if folder(app.DATA, mid).is_dir():
+            show = button("Open map", lambda: open_path(folder(app.DATA, mid)), "map")
+            show.setIcon(svg_icon("M2 7V5a1 1 0 0 1 1-1h6l2 2h10a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Zm0 2h20"))
+            head.addWidget(show)
+        layout.addLayout(head)
+        meta = f"{DAYS[day.weekday()]} {fmt(day)}   ·   {entry['time']} uur   ·   {state}"
+        if files:
+            meta += f"   ·   {len(files)} " + ("pdf" if len(files) == 1 else "pdf’s")
+        layout.addWidget(label(meta, "muted"))
+        actions = row()
+        actions.setSpacing(22)
+        for key, path in files.items():
+            b = button(DOCUMENTS[key] + "  ↗", lambda p=path: open_path(p), "link")
+            b.setToolTip(path.name)
+            actions.addWidget(b)
         if not complete and (self.recorded.get(mid) is not False or files):
             run = button("Aanvullen" if files else "Verwerken", lambda: self.process(mid), "primary")
-            run.setEnabled(not self.busy and mid not in self.pending and not self.signing_in and not self.selecting)
-            grid.addWidget(run, index, 4)
-        if mid == self.latest_mid:
-            grid.addWidget(button("Open map", lambda: open_path(folder(app.DATA, mid))), index, 4)
-        elif files or folder(app.DATA, mid).is_dir():
-            actions = row()
-            self.documents(actions, mid, files)
-            actions.addStretch()
-            grid.addLayout(actions, index+1, 2, 1, 3)
+            run.setEnabled(not (self.busy or self.signing_in or self.selecting or mid in self.pending))
+            if self.selecting:
+                run.setToolTip("Raadsmap kiest het tekstmodel…")
+            actions.addWidget(run)
+        actions.addStretch()
+        layout.addLayout(actions)
+        layout.addStretch()
 
     def closeEvent(self, event):
         if self.busy or self.signing_in:
@@ -637,6 +727,7 @@ def main():
         W.QMessageBox.information(None, "Raadsmap", "Raadsmap of de opdrachtregelversie is al actief.")
         return 0
     try:
+        migrate_archive(app.DATA)
         if not app.FROZEN:
             import_previous(Path(__file__).parent / "transcripties", app.DATA)
         win = Window()

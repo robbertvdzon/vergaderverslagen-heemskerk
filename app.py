@@ -4,7 +4,7 @@ import modelkeuze
 import sys
 import ssl
 import certifi
-from documents import complete_pdfs, folder, import_previous, pdfs, DOCUMENTS
+from documents import complete_pdfs, work_folder, migrate, migrate_archive, import_previous, pdfs, DOCUMENTS
 import json
 import logging
 import os
@@ -129,7 +129,8 @@ argumenten, reacties, bedragen, wijzigingen, stemuitslagen, termijnen en tijdcod
 Bewaar herkenbare bijdragen van PRO Heemskerk met spreker en ongewijzigde citaten
 en tijdcodes apart. Behoud alle besluiten ook aan het einde van het fragment. Maximaal 2500 woorden."""
 
-REPORT = """Schrijf een zelfstandig, uitgebreid Nederlandstalig raadsverslag voor inwoners.
+REPORT = """Schrijf één uitgebreid Nederlandstalig raadsverslag voor PRO Heemskerk.
+Behandel de hele vergadering evenwichtig en geef de bijdragen van PRO extra aandacht.
 Gebruik bij lange vergaderingen circa 2500 tot 3500 woorden (5 tot 10 pagina's).
 Houd korte vergaderingen naar verhouding korter. Begin met de belangrijkste uitkomsten.
 Orden daarna thematisch met informatieve tussenkoppen en tijdcodes [uu:mm:ss].
@@ -137,11 +138,13 @@ Leg per onderwerp uit welke keuze voorlag, wat de gevolgen zijn voor inwoners,
 wat de herkenbare partijen bepleitten, hun argumenten en de reactie van het college.
 Volg de ontwikkeling van voorstellen tot de uiteindelijke beslissing.
 Maak een overzicht van stemmingen met nummers, uitslagen en ingetrokken voorstellen.
-Sluit af met concrete toezeggingen, verantwoordelijken, termijnen en open vragen.
-Werk per partij ook de argumenten en tegenargumenten uit. Als PRO Heemskerk
-herkenbaar heeft bijgedragen, sluit dan af met een apart overzicht van die bijdragen.
-Gebruik alleen controleerbare letterlijke fragmenten met tijdcode en vermeld dat
-ze uit het automatische transcript komen. Gebruik leesbare alinea's. Laat de overkoepelende titel weg. Vermijd herhaling."""
+Vermeld concrete toezeggingen, verantwoordelijken, termijnen en open vragen.
+Werk per partij de argumenten en tegenargumenten uit. Citeer herkenbare uitspraken van
+PRO letterlijk met spreker en tijdcode. Zet geen parafrases tussen aanhalingstekens.
+Vermeld dat de citaten uit het automatische transcript komen en niet op audio zijn gecontroleerd.
+Sluit af met de sectie 'Bijdragen van PRO Heemskerk' met een samenvatting per onderwerp,
+de bereikte resultaten en wat de fractie nog kan opvolgen. Als bijdragen niet betrouwbaar
+te herkennen zijn, vermeld dat in deze sectie en schrijf geen uitspraken aan PRO toe. Gebruik leesbare alinea's. Laat de overkoepelende titel weg. Vermijd herhaling."""
 
 
 def chatgpt(text, task, *, model=None):
@@ -210,11 +213,14 @@ def save(path, text):
 
 
 def process(mid, text_model=None):
-    directory = folder(DATA, mid)
+    migrate(DATA, mid)
+    directory = work_folder(DATA, mid)
     transcript = directory / f"{mid}-transcript.txt"
     output = directory / f"{mid}-samenvatting.md"
-    report = directory / f"{mid}-verslag.md"
-    created = complete_pdfs(directory, mid)
+    report = directory / f"{mid}-verslag-PRO.md"
+    if DOCUMENTS.keys() <= pdfs(DATA, mid).keys():
+        return False
+    created = complete_pdfs(DATA, mid)
     if DOCUMENTS.keys() <= pdfs(DATA, mid).keys():
         return created
     if not transcript.exists() or not transcript.stat().st_size:
@@ -230,20 +236,22 @@ def process(mid, text_model=None):
             lines.append(f"\nDeel {i}")
             lines.extend(f"[{timedelta(seconds=t)}] {s}" for t, s in transcribe(stream(video)))
         save(transcript, "\n".join(lines))
-    complete_pdfs(directory, mid)
+    complete_pdfs(DATA, mid)
     text = transcript.read_text(encoding="utf-8")
     generate = partial(chatgpt, model=text_model) if text_model else chatgpt
     source = source_for_reports(text, generate)
-    for path, label, task in ((output, "Korte samenvatting", SHORT),
-                              (report, "Uitgebreid verslag", REPORT)):
-        if path.exists() and path.stat().st_size:
+    for key, path, label, task in (
+        ("samenvatting", output, "Korte samenvatting", SHORT),
+        ("verslag-PRO", report, "Uitgebreid verslag voor PRO Heemskerk", REPORT),
+    ):
+        if key in pdfs(DATA, mid):
             continue
         logging.info("%s maken via ChatGPT voor %d", label, mid)
         header = (f"# {text.splitlines()[0]} · {label}\n\n"
                   f"[Opname en agenda](https://heemskerk.raadsinformatie.nl/vergadering/{mid})"
                   " · Automatisch opgesteld, geen officiële notulen.\n\n")
         save(path, header + generate(source, task) + "\n")
-        complete_pdfs(directory, mid)
+        complete_pdfs(DATA, mid)
         logging.info("Klaar: %s", path)
     return True
 
@@ -262,6 +270,7 @@ def main():
     except Timeout:
         parser.error("De tool draait al.")
     try:
+        migrate_archive(DATA)
         import_previous(Path(__file__).parent / "transcripties", DATA)
         while True:
             errors = done = 0

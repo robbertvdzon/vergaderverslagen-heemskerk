@@ -6,7 +6,7 @@ Hetzelfde bestand bevat een Intel-uitvoering (macOS 13.4+) en een Apple Silicon-
 Developer ID of notarisatie. macOS kan de eerste start blokkeren.
 Zie [Apps veilig openen](https://support.apple.com/nl-nl/102445).
 
-**Aanmelden** — Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
+**Aanmelden** — Open Instellingen met het schuifjesicoon rechtsboven. Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
 De meegeleverde Codex CLI gebruikt de eigen ChatGPT-aanmelding met Codex-toegang.
 Een bestaande Codex-aanmelding wordt herkend. Een API-sleutel is niet nodig.
 Een ChatGPT-desktopsessie alleen is geen garantie dat Codex al is aangemeld.
@@ -19,7 +19,7 @@ Codex `model/list`. Bij meerdere opties vraagt hij het standaardmodel één keer
 een geschikt, bij voorkeur licht model aan te bevelen. Dit kost een korte aanvraag
 van je Codex-tegoed. De vraag bevat alleen de modelbeschrijvingen en de taak,
 zonder vergaderstukken. De app controleert of de keuze op de lijst staat.
-Bij problemen met de keuze gebruikt hij het standaardmodel. Klik onderaan op
+Bij problemen met de keuze gebruikt hij het standaardmodel. Klik in Instellingen op
 ‘Tekstmodel’ voor de lijst, de keuze en de reden. Het advies is geen kwaliteitstest.
 
 De keuze geldt voor de werknotities, samenvattingen en verslagen tijdens deze
@@ -28,18 +28,20 @@ gebruikt de standaardinstelling van Codex.
 
 ## Gebruik
 
-Raadsmap toont de afgelopen maand met vandaag bovenaan. De app opent op vergaderdagen.
-Kies ‘Alle dagen’ voor een rij per kalenderdag. Raadsmap onthoudt de weergave.
-Een streep scheidt de weken. ‘Laad meer’ voegt telkens een maand toe.
-‘Bron’ opent de agenda. Onder ‘Laatst verwerkt’ blijven de pdf’s van de laatst
-verwerkte vergadering beschikbaar, ook buiten de getoonde periode.
+Raadsmap opent op de huidige maand. Blader met de pijlen naast het jaartal door de
+maanden of kies ‘Deze maand’ om terug te keren. De kalender toont openbare
+vergaderingen van Heemskerk tot en met vandaag. Een vinkje markeert dagen met
+verwerkte vergaderingen. Klik op een vergaderdag en kies zo nodig het tijdstip.
+‘Bron’ opent de agenda. ‘Laatst verwerkt’ springt naar de recentst verwerkte
+vergadering. Via het schuifjesicoon bereik je ChatGPT, automatisch verwerken
+en de archiefmap.
 
 - **Geen opname** betekent dat de bron nog geen openbare opname vermeldt.
 - **Verwerken** downloadt de opname en maakt de documenten. Laat de app open.
 - **Deels verwerkt** betekent dat er al pdf’s zijn. Met ‘Aanvullen’ gebruikt de app
   een eerder transcript opnieuw en herstelt hij ontbrekende documenten.
 - **Verwerkt** betekent dat alle drie de pdf’s op deze Mac staan. Klik op een titel
-  om een pdf te lezen of op ‘Map’ voor alle bestanden van die vergadering.
+  om een pdf te lezen of op ‘Open map’ voor de pdf’s van die vergadering.
 - **Nieuwe opnamen automatisch verwerken** is optioneel. Bij inschakelen worden ook
   bestaande opnamen van de laatste twee weken verwerkt. Zolang de app open is,
   controleert hij de agenda elk kwartier. Verder terugbladeren start geen oudere
@@ -53,12 +55,15 @@ bevatten. Controleer belangrijke namen, cijfers en stemmingen in de opname.
 | Bestand | Inhoud |
 | --- | --- |
 | `*-samenvatting.pdf` | Belangrijkste uitkomsten voor inwoners |
-| `*-verslag.pdf` | Argumenten per fractie, reacties, stemmingen en toezeggingen. Een aparte afsluiting voor herkenbare bijdragen van PRO. |
+| `*-verslag-PRO.pdf` | Argumenten per fractie, reacties, stemmingen en toezeggingen. Een aparte afsluiting voor herkenbare bijdragen van PRO. |
 | `*-transcript.pdf` | Volledige automatische transcriptie met tijdcodes per opname |
 
-De map bevat ook bewerkbare tekst- en Markdown-bestanden. Een bestaande extra
-versie `*-verslag-PRO.pdf` krijgt een eigen knop. De handmatig gecontroleerde
-citaten uit de Begrotingsraad zijn geen automatische audiocontrole voor andere vergaderingen.
+De app plaatst alleen de drie pdf’s in de vergadermap. Bewerkbare bronbestanden
+staan apart in `~/Library/Application Support/Raadsmap/Werkbestanden/<vergadernummer>/`.
+Bij de eerste start verhuist Raadsmap bestaande bronbestanden en het oude algemene
+verslag naar deze locatie. Het bestaande PRO-verslag blijft behouden.
+Bij nieuwe vergaderingen komen citaten uit het automatische transcript.
+Controleer de woorden en de spreker aan de hand van de opname.
 
 ## Gegevens en software
 

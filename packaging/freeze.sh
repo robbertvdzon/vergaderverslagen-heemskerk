@@ -9,7 +9,7 @@ esac
 test "$("$py" -c 'import platform;print(platform.machine())')" = "$arch"
 "$py" -m PyInstaller --noconfirm --onedir --name Raadsmap --specpath "build/$arch" \
   --distpath "build/$arch/dist" --workpath "build/$arch/work" \
-  --target-arch "$arch" --collect-data faster_whisper --collect-data reportlab \
+  --target-arch "$arch" --add-data "$PWD/castle.svg:." --collect-data faster_whisper --collect-data reportlab \
   --collect-submodules huggingface_hub --collect-submodules tokenizers \
   --copy-metadata faster-whisper --copy-metadata huggingface_hub \
   --exclude-module torch --exclude-module tkinter --exclude-module matplotlib \

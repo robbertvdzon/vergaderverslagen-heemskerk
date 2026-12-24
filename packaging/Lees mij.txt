@@ -1,11 +1,13 @@
 Raadsmap voor macOS  ·  Heemskerk
 
 1. Sleep Raadsmap naar Programma’s. Start de app vanuit Programma’s.
-2. Kies ‘Inloggen met ChatGPT’ en meld je in de browser aan met je eigen account met Codex-toegang.
+2. Open Instellingen met het schuifjesicoon rechtsboven. Kies ‘Inloggen met ChatGPT’.
+   Meld je in de browser aan met je eigen account met Codex-toegang.
    Als er al ‘ChatGPT verbonden’ staat, is de aanmelding klaar.
-3. Klik op ‘Verwerken’ bij een vergadering met opname. Laat Raadsmap open.
+3. Kies een dag in de kalender en klik bij een opname op ‘Verwerken’. Laat Raadsmap open.
    Bij een lange vergadering kan de verwerking op Intel veel tijd kosten.
-4. Met ‘Archiefmap’ vind je de bestanden in de map Gemeentevergaderingen in je thuismap.
+4. ‘Open map’ toont de samenvatting, het transcript en het verslag voor PRO als pdf.
+   Via Instellingen en ‘Archiefmap’ vind je alle vergadermappen.
 
 De app kiest zelf tussen Intel (macOS 13.4+) en Apple Silicon (macOS 14+).
 Houd minstens 5 GB vrij. Internet is nodig voor de kalender, opnamen en ChatGPT.

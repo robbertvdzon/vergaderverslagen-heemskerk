@@ -4,17 +4,50 @@ import re
 import shutil
 from pathlib import Path
 
-DOCUMENTS = {"samenvatting": "Samenvatting", "verslag": "Verslag", "transcript": "Transcript"}
-SOURCES = {"samenvatting": "md", "verslag": "md", "transcript": "txt"}
+DOCUMENTS = {"samenvatting": "Samenvatting", "transcript": "Transcript", "verslag-PRO": "Verslag PRO"}
+SOURCES = {"samenvatting": "md", "verslag-PRO": "md", "transcript": "txt"}
 
 
 def folder(root, mid):
     return root / str(int(mid))
 
 
+def work_folder(root, mid):
+    # Keep recoverable source files out of the shareable PDF archive.
+    base = (Path.home() / "Library/Application Support/Raadsmap/Werkbestanden"
+            if root == Path.home() / "Gemeentevergaderingen" else root / ".werk")
+    return folder(base, mid)
+
+
+def migrate(root, mid):
+    directory = folder(root, mid)
+    work = work_folder(root, mid)
+    if not directory.is_dir() or directory.is_symlink():
+        return
+    names = [f"{mid}-{name}.{ext}" for name, ext in SOURCES.items()]
+    names.extend([f"{mid}-verslag.md", f"{mid}-verslag.pdf"])
+    for name in names:
+        source = directory / name
+        if not source.is_file() or source.is_symlink():
+            continue
+        work.mkdir(parents=True, exist_ok=True)
+        dest = work / name
+        index = 0
+        while dest.exists() or dest.is_symlink():
+            index += 1
+            dest = work / f"bewaard-{index}-{name}"
+        shutil.move(source, dest)
+
+
+def migrate_archive(root):
+    for directory in root.iterdir():
+        if directory.name.isdecimal() and directory.name == str(int(directory.name)):
+            migrate(root, int(directory.name))
+
+
 def pdfs(root, mid):
     directory = folder(root, mid)
-    return {name: path for name in (*DOCUMENTS, "verslag-PRO")
+    return {name: path for name in DOCUMENTS
             if (path := directory / f"{mid}-{name}.pdf").is_file()
             and path.stat().st_size > 0}
 
@@ -27,7 +60,9 @@ def import_previous(source, root):
         match = re.fullmatch(r"(\d+)-(?:transcript|samenvatting|verslag(?:-PRO)?)\.(?:txt|md|pdf)", path.name)
         if not match or path.is_symlink() or not path.is_file():
             continue
-        dest = folder(root, match[1]) / path.name
+        mid = int(match[1])
+        is_output = path.name in {f"{mid}-{name}.pdf" for name in DOCUMENTS}
+        dest = (folder(root, mid) if is_output else work_folder(root, mid)) / path.name
         dest.parent.mkdir(parents=True, exist_ok=True)
         if not dest.exists():
             tmp = dest.with_suffix(dest.suffix + ".import")
@@ -35,14 +70,14 @@ def import_previous(source, root):
             tmp.replace(dest)
 
 
-def render(source, label, mid):
+def render(source, label, mid, target=None):
     from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer
 
-    target = source.with_suffix(".pdf")
-    tmp = target.with_suffix(".pdf.tmp")
+    target = target or source.with_suffix(".pdf")
+    tmp = source.with_suffix(".pdf.tmp")
     width, height = A4
     navy, teal = "#143448", "#00695F"
     lines = source.read_text(encoding="utf-8").splitlines()
@@ -119,13 +154,15 @@ def render(source, label, mid):
     return target
 
 
-def complete_pdfs(directory, mid):
+def complete_pdfs(root, mid):
+    directory = work_folder(root, mid)
     created = False
     for name, ext in SOURCES.items():
         source = directory / f"{mid}-{name}.{ext}"
         if source.is_file() and source.stat().st_size:
-            pdf = source.with_suffix(".pdf")
+            pdf = folder(root, mid) / source.with_suffix(".pdf").name
             if not pdf.exists() or not pdf.stat().st_size or pdf.stat().st_mtime < source.stat().st_mtime:
-                render(source, DOCUMENTS[name], mid)
+                pdf.parent.mkdir(parents=True, exist_ok=True)
+                render(source, DOCUMENTS[name], mid, pdf)
                 created = True
     return created

@@ -41,9 +41,9 @@ class Tests(unittest.TestCase):
             app.process(1575480)
             app.process(1575480)
             transcribe.assert_called_once()
-            self.assertIn('Zwembad akkoord', (app.DATA / '1575480' / '1575480-samenvatting.md').read_text())
-            self.assertIn('Zwembad akkoord', (app.DATA / '1575480' / '1575480-verslag.md').read_text())
-            self.assertIn(text, (app.DATA / '1575480' / '1575480-transcript.txt').read_text())
+            self.assertIn('Zwembad akkoord', (app.work_folder(app.DATA, 1575480) / '1575480-samenvatting.md').read_text())
+            self.assertIn('Zwembad akkoord', (app.work_folder(app.DATA, 1575480) / '1575480-verslag-PRO.md').read_text())
+            self.assertIn(text, (app.work_folder(app.DATA, 1575480) / '1575480-transcript.txt').read_text())
 
     def test_retry_after_login_failure(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
@@ -52,7 +52,7 @@ class Tests(unittest.TestCase):
             (app.DATA / '42' / '42-transcript.txt').write_text('Voorbeeld')
             with self.assertRaises(RuntimeError):
                 app.process(42)
-            self.assertFalse((app.DATA / '42' / '42-samenvatting.md').exists())
+            self.assertFalse((app.work_folder(app.DATA, 42) / '42-samenvatting.md').exists())
             self.assertTrue(app.process(42))
             api.assert_not_called()
 
@@ -70,7 +70,7 @@ class Tests(unittest.TestCase):
             (app.DATA / '42' / '42-transcript.txt').write_text('Originele bron')
             with self.assertRaises(RuntimeError):
                 app.process(42)
-            brief = app.DATA / '42' / '42-samenvatting.md'
+            brief = app.work_folder(app.DATA, 42) / '42-samenvatting.md'
             first = brief.read_bytes()
             self.assertTrue(app.process(42))
             self.assertFalse(app.process(42))
@@ -84,7 +84,8 @@ class Tests(unittest.TestCase):
                 patch.object(app, 'chatgpt', return_value='Kort') as chat:
             (app.DATA / '42').mkdir()
             (app.DATA / '42' / '42-transcript.txt').write_text('Bron')
-            report = app.DATA / '42' / '42-verslag.md'
+            report = app.work_folder(app.DATA, 42) / '42-verslag-PRO.md'
+            report.parent.mkdir(parents=True)
             report.write_text('Bestaand verslag')
             self.assertTrue(app.process(42))
             self.assertEqual(report.read_text(), 'Bestaand verslag')
@@ -105,7 +106,7 @@ class Tests(unittest.TestCase):
             app.import_previous(src, dest)
             (src / '1-transcript.txt').write_text('later gewijzigd')
             app.import_previous(src, dest)
-            self.assertEqual((dest/'1'/'1-transcript.txt').read_text(), 'tekst')
+            self.assertEqual((app.work_folder(dest, 1)/'1-transcript.txt').read_text(), 'tekst')
             self.assertEqual(set(app.pdfs(dest, 1)), {'verslag-PRO'})
             self.assertFalse((dest/'1'/'audio.wav').exists())
 
@@ -115,7 +116,7 @@ class Tests(unittest.TestCase):
             path = app.DATA / '42'
             path.mkdir()
             (path/'42-transcript.txt').write_text('Titel\n[00:00:01] Welkom & hallo <iedereen>')
-            (path/'42-verslag.md').write_text('Titel\n## Test\n| Nummer | Uitslag |\n|---|---|\n|1|Akkoord|')
+            (path/'42-verslag-PRO.md').write_text('Titel\n## Test\n| Nummer | Uitslag |\n|---|---|\n|1|Akkoord|')
             (path/'42-samenvatting.md').write_text('Titel\n**Kern**')
             self.assertTrue(app.process(42))
             self.assertFalse(app.process(42))
@@ -124,3 +125,37 @@ class Tests(unittest.TestCase):
                 self.assertTrue(file.read_bytes().startswith(b'%PDF'))
             chat.assert_not_called()
             api.assert_not_called()
+
+
+    def test_move_old_files_preserves_existing_pdfs_and_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)):
+            directory = app.DATA / "42"
+            directory.mkdir()
+            for key in app.DOCUMENTS:
+                (directory / f"42-{key}.pdf").write_bytes(b"%PDF original")
+            previous = ["42-transcript.txt", "42-samenvatting.md", "42-verslag.md",
+                        "42-verslag-PRO.md", "42-verslag.pdf"]
+            for name in previous:
+                (directory / name).write_bytes(name.encode())
+            app.migrate_archive(app.DATA)
+            app.migrate_archive(app.DATA)
+            self.assertFalse(app.process(42))
+            self.assertEqual(sorted(p.name for p in directory.iterdir()),
+                             ["42-samenvatting.pdf", "42-transcript.pdf", "42-verslag-PRO.pdf"])
+            for p in directory.iterdir():
+                self.assertEqual(p.read_bytes(), b"%PDF original")
+            for name in previous:
+                self.assertEqual((app.work_folder(app.DATA, 42)/name).read_bytes(), name.encode())
+
+    def test_old_report_does_not_count_as_pro(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), \
+                patch.object(app, "chatgpt", return_value="Bijdragen PRO") as chat:
+            directory = app.DATA / "42"
+            directory.mkdir()
+            (directory/"42-transcript.txt").write_text("Bron")
+            (directory/"42-verslag.pdf").write_bytes(b"%PDF algemeen")
+            (directory/"42-samenvatting.pdf").write_bytes(b"%PDF kort")
+            self.assertTrue(app.process(42))
+            chat.assert_called_once_with("Bron", app.REPORT)
+            self.assertTrue((directory/"42-verslag-PRO.pdf").exists())
+            self.assertFalse((directory/"42-verslag.pdf").exists())

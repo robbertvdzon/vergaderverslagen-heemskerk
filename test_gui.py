@@ -2,7 +2,7 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -34,51 +34,57 @@ class AgendaTest(unittest.TestCase):
         (root / ".kalender.json").write_text(json.dumps(self.entries))
         directory = root / "1"
         directory.mkdir()
-        self.paths = [directory / f"1-{key}.pdf" for key in (*gui.DOCUMENTS, "verslag-PRO")]
+        self.paths = [directory / f"1-{key}.pdf" for key in gui.DOCUMENTS]
         for path in self.paths:
             path.write_bytes(b"%PDF")
         self.win = gui.Window()
         self.addCleanup(self.win.close)
         self.addCleanup(gui.logging.getLogger().removeHandler, self.win.logger)
         self.win.show()
-        self.win.loaded(self.entries[1:])
+        self.win.loaded(self.entries[1:], self.win.revision, self.win.month, self.win.last)
         self.qt.processEvents()
-
-    def rows(self):
-        layout = self.win.scroll.widget().layout()
-        return [layout.itemAt(i).widget() for i in range(layout.count()-1)]
 
     def test_calendar(self):
-        self.assertEqual(len(self.rows()), 1)
-        self.win.all_days.click()
-        self.qt.processEvents()
-        rows = self.rows()
-        self.assertEqual(len(rows), 31)
-        self.assertEqual(rows[0].layout().itemAt(0).widget().text(), "do  24 dec 2026")
-        self.assertEqual([i for i, r in enumerate(rows) if r.objectName() == "week"], [4, 11, 18, 25])
-        self.assertEqual([w.text() for w in rows[14].findChildren(gui.W.QLabel)
-                          if w.objectName() == "name"], ["Raad", "Commissie"])
-        bar = self.win.scroll.verticalScrollBar()
-        bar.setValue(170)
+        self.assertEqual(self.win.month, date(2026, 12, 1))
+        self.assertFalse(self.win.newer.isEnabled())
+        self.assertEqual(len([c for c in self.win.cells if c.isVisible()]), 35)
+        cell = next(c for c in self.win.cells if c.day == date(2026, 12, 10))
+        cell.click()
+        self.assertEqual(self.win.selected, 3)
+        panel = self.win.details.itemAt(0).widget()
+        slots = panel.findChildren(gui.W.QPushButton, "slot")
+        self.assertEqual(len(slots), 2)
+        slots[1].click()
+        self.assertEqual(self.win.selected, 2)
+        old_revision = self.win.revision
         self.win.older.click()
-        self.win.loaded(self.entries)
-        self.qt.processEvents()
-        self.assertEqual(bar.value(), 170)
-        self.assertEqual(len(self.rows()), 62)
-        self.assertEqual(self.win.months, 2)
+        self.win.loaded([], old_revision, date(2026, 12, 1), self.win.today)
+        self.assertEqual(self.win.month, date(2026, 11, 1))
+        self.assertEqual(self.win.selected, 1)
+        self.assertIn(2, self.win.entries)
+        self.assertEqual(len([c for c in self.win.cells if c.isVisible()]), 42)
+        self.win.newer.click()
+        self.assertEqual(self.win.month, date(2026, 12, 1))
 
     def test_pdf_links(self):
         self.assertTrue(self.win.latest.isVisible())
-        self.win.older.click()
-        self.qt.processEvents()
-        self.assertEqual(len(self.rows()), 2)
-        self.assertFalse(any(btn.objectName() == "link" for btn in self.rows()[1].findChildren(gui.W.QPushButton)))
+        self.win.latest.click()
+        self.assertEqual(self.win.month, date(2026, 11, 1))
+        panel = self.win.details.itemAt(0).widget()
         with patch.object(gui, "open_path") as opened:
-            for btn in self.win.latest.findChildren(gui.W.QPushButton):
-                if btn.objectName() == "link":
-                    btn.click()
+            for btn in panel.findChildren(gui.W.QPushButton, "link"):
+                btn.click()
+            panel.findChild(gui.W.QPushButton, "map").click()
             self.assertEqual([c.args[0] for c in opened.call_args_list],
                              self.paths + [self.paths[0].parent])
+
+    def test_recent_jobs_while_viewing_old_month(self):
+        self.win.older.click()
+        self.win.signed_in = True
+        self.win.auto.setChecked(True)
+        with patch.object(self.win, "process") as process:
+            self.win.received(2, True)
+            process.assert_called_once_with(2)
 
     def test_wait_for_model_then_resume(self):
         self.win.resume_mid = 2
