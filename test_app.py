@@ -42,11 +42,12 @@ class Tests(unittest.TestCase):
             app.process(1575480)
             transcribe.assert_called_once()
             self.assertIn('Zwembad akkoord', (app.DATA / '1575480-samenvatting.md').read_text())
+            self.assertIn('Zwembad akkoord', (app.DATA / '1575480-verslag.md').read_text())
             self.assertIn(text, (app.DATA / '1575480-transcript.txt').read_text())
 
     def test_retry_after_login_failure(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
-                patch.object(app, 'api') as api, patch.object(app, 'chatgpt', side_effect=[RuntimeError, 'Klaar']):
+                patch.object(app, 'api') as api, patch.object(app, 'chatgpt', side_effect=[RuntimeError, 'Kort', 'Lang']):
             (app.DATA / '42-transcript.txt').write_text('Voorbeeld')
             with self.assertRaises(RuntimeError):
                 app.process(42)
@@ -55,6 +56,33 @@ class Tests(unittest.TestCase):
             api.assert_not_called()
 
     def test_long_meeting(self):
-        with patch.object(app, 'chatgpt', side_effect=['eerste', 'tweede', 'samen']) as chat:
-            self.assertEqual(app.summary('x' * 80000 + '\n' + 'y' * 20000), 'samen')
-            chat.assert_called_with('eerste\n\ntweede')
+        with patch.object(app, 'chatgpt', side_effect=['eerste', 'tweede']) as chat:
+            text = 'Deel 2\n' + 'x' * 80000 + '\n' + 'y' * 20000
+            self.assertEqual(app.source_for_reports(text), 'eerste\n\ntweede')
+            chat.assert_called_with('Deel 2\n' + 'y' * 20000, app.NOTES)
+
+    def test_report_retry_preserves_summary_and_uses_transcript(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
+                patch.object(app, 'api') as api, \
+                patch.object(app, 'chatgpt', side_effect=['Kort', RuntimeError, 'Uitgebreid']) as chat:
+            (app.DATA / '42-transcript.txt').write_text('Originele bron')
+            with self.assertRaises(RuntimeError):
+                app.process(42)
+            brief = app.DATA / '42-samenvatting.md'
+            first = brief.read_bytes()
+            self.assertTrue(app.process(42))
+            self.assertFalse(app.process(42))
+            self.assertEqual(brief.read_bytes(), first)
+            self.assertEqual(chat.call_count, 3)
+            chat.assert_called_with('Originele bron', app.REPORT)
+            api.assert_not_called()
+
+    def test_missing_summary_only(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DATA', Path(tmp)), \
+                patch.object(app, 'chatgpt', return_value='Kort') as chat:
+            (app.DATA / '42-transcript.txt').write_text('Bron')
+            report = app.DATA / '42-verslag.md'
+            report.write_text('Bestaand verslag')
+            self.assertTrue(app.process(42))
+            self.assertEqual(report.read_text(), 'Bestaand verslag')
+            chat.assert_called_once_with('Bron', app.SHORT)

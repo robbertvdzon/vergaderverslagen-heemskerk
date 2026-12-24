@@ -2,8 +2,13 @@
 
 Dubbelklik op **Start.command** op je Mac. De tool controleert de openbare
 NotuBiz-kalender vanaf 24 december 2026, verwerkt nieuwe opnamen en sluit af.
-Open daarna de map **transcripties**. Per vergadering vind je daar een
-tekstbestand met tijdcodes en een Markdown-bestand met de samenvatting.
+Open daarna de map **transcripties**. De tool maakt per vergadering drie bestanden.
+
+| Bestand | Inhoud |
+| --- | --- |
+| `<nummer>-samenvatting.md` | Kort overzicht van de belangrijkste uitkomsten, gericht op één pagina |
+| `<nummer>-verslag.md` | Uitgebreid verslag met argumenten per partij, reacties van het college, stemmingen en toezeggingen. Bij lange vergaderingen is het doel 5 tot 10 pagina’s. |
+| `<nummer>-transcript.txt` | Volledige automatische transcriptie met tijdcodes per opname |
 
 ## Gebruik in Terminal
 
@@ -29,12 +34,14 @@ valt binnen de standaardperiode zodra de opname beschikbaar is.
 - Faster Whisper small zet de audio lokaal om naar Nederlands. Het model
   wordt bij eerste gebruik gedownload. De tijdelijke audio wordt na verwerking verwijderd.
 - De tool geeft de transcripttekst via `codex exec` aan OpenAI met je bestaande
-  ChatGPT-login. Lange transcripties worden in delen samengevat. Dit verbruikt
+  ChatGPT-login. Voor lange transcripties maakt de tool eerst gedetailleerde
+  notities per deel. Die vormen de gedeelde bron voor beide versies. Dit verbruikt
   je Codex-gebruikslimiet. Er is geen aparte API-sleutel nodig.
 - Controleer namen, bedragen en stemmingen aan de hand van de opname.
-  De samenvatting is geen officieel verslag.
-- Afgeronde vergaderingen worden overgeslagen. Ontbreekt alleen de samenvatting,
-  dan gebruikt de volgende controle het bestaande transcript. Gebruik voor oudere
+  Alle drie de bestanden zijn automatisch opgesteld en kunnen fouten bevatten.
+- Afgeronde vergaderingen worden overgeslagen. Bij een bestaand transcript
+  vult de tool alleen ontbrekende of lege versies aan. Een eerder gemaakte korte
+  samenvatting blijft dus intact als je het uitgebreide verslag toevoegt. Gebruik voor oudere
   vergaderingen opnieuw dezelfde optie. De map transcripties blijft buiten Git.
 - De tool start geen server en installeert geen achtergrondtaak. Tijdens slaapstand
   pauzeert de verwerking. Bij de volgende start kijkt de tool opnieuw terug.
