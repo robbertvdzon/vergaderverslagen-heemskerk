@@ -14,10 +14,10 @@ int main(int argc, char **argv) {
 #else
     const char *cpu = "x86_64";
 #endif
-    int len = snprintf(worker, sizeof worker, "%s/../Resources/%s/Raadsmap", dirname(path), cpu);
+    int len = snprintf(worker, sizeof worker, "%s/../Resources/%s/" APP_NAME, dirname(path), cpu);
     if (len < 0 || len >= sizeof worker) return 1;
     argv[0] = worker;
     execv(worker, argv);
-    perror("Raadsmap");
+    perror(APP_NAME);
     return 1;
 }

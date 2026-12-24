@@ -58,7 +58,9 @@ class AgendaTest(unittest.TestCase):
         self.assertGreater(panel.y(), self.win.cells[34].geometry().bottom())
         self.assertEqual(self.win.cells[6].geometry().right(), panel.geometry().right())
         self.assertLess(self.win.latest.y(), self.win.month_label.y())
-        for widget in (title, self.win.month_label):
+        self.assertEqual(self.win.year_label.font(), self.win.month_label.font())
+        self.assertFalse(self.win.year_label.font().italic())
+        for widget in (title, self.win.month_label, self.win.year_label):
             info = widget.fontInfo()
             self.assertEqual((info.family(), info.styleName()), gui.heading_face())
             self.assertEqual(widget.font().capitalization(), gui.G.QFont.AllUppercase)
@@ -67,6 +69,26 @@ class AgendaTest(unittest.TestCase):
         with patch.object(gui.G.QFontDatabase, "families", return_value=["Trade Gothic Next LT Pro"]), \
              patch.object(gui.G.QFontDatabase, "styles", return_value=["Regular", "Heavy Condensed Italic", "Heavy Condensed"]):
             self.assertEqual(gui.heading_face.__wrapped__(), ("Trade Gothic Next LT Pro", "Heavy Condensed"))
+
+    def test_name_and_return_to_current_month(self):
+        self.assertEqual(self.win.windowTitle(), "Vergaderverslagen Heemskerk")
+        self.assertFalse(self.win.current_btn.isVisible())
+        self.win.latest.click()
+        self.assertTrue(self.win.current_btn.isVisible())
+        self.assertEqual(self.win.current_btn.text(), "Naar deze maand")
+        self.win.current_btn.click()
+        self.assertEqual(self.win.month, date(2026, 12, 1))
+        self.assertFalse(self.win.current_btn.isVisible())
+        self.assertFalse(self.win.newer.isEnabled())
+        self.win.older.click()
+        previous = self.win.revision
+        gui.datetime.now.return_value = datetime(2027, 1, 2)
+        self.win.current_btn.click()
+        self.win.loaded([], previous, date(2026, 11, 1), date(2026, 11, 30))
+        self.assertEqual(self.win.month, date(2027, 1, 1))
+        self.assertEqual(self.win.last, date(2027, 1, 2))
+        self.assertFalse(self.win.current_btn.isVisible())
+        self.start.assert_not_called()
 
     def test_calendar(self):
         self.assertEqual(self.win.month, date(2026, 12, 1))
@@ -115,7 +137,7 @@ class AgendaTest(unittest.TestCase):
             second.timer.timeout.emit()
             process.assert_not_called()
         self.assertFalse(second.findChildren(gui.W.QCheckBox))
-        self.assertNotIn("Deze maand", [b.text() for b in second.findChildren(gui.W.QPushButton)])
+        self.assertTrue(second.current_btn.isHidden())
         self.assertTrue(second.settings.isAncestorOf(second.refresh_btn))
 
     def test_refresh_visible_month_only(self):

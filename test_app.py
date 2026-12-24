@@ -15,6 +15,16 @@ EVENT = {'@attributes': dict(id=1575480, permission_group='public', confidential
 
 
 class Tests(unittest.TestCase):
+    def test_work_folder_after_rename(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
+            archive = Path(tmp) / "Gemeentevergaderingen"
+            support = Path(tmp) / "Library/Application Support"
+            self.assertEqual(app.work_folder(archive, 123),
+                             support / "Vergaderverslagen Heemskerk/Werkbestanden/123")
+            old = support / "Raadsmap/Werkbestanden/123"
+            old.mkdir(parents=True)
+            self.assertEqual(app.work_folder(archive, 123), old)
+
     def test_calendar(self):
         with patch.object(app, 'api', side_effect=[{'events': {'event': []}},
                                                    {'events': {'event': [EVENT]}}]) as api:

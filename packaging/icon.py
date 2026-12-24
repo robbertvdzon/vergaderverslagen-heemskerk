@@ -10,4 +10,4 @@ d.rounded_rectangle((175,505,849,796),radius=55,fill="#18a692")
 for i,h in enumerate([20,53,86,42,66,34,14]):
     x=313+66*i
     d.rounded_rectangle((x-15,650-h,x+15,650+h),radius=14,fill="white")
-img.save('build/Raadsmap.icns')
+img.save('build/AppIcon.icns')

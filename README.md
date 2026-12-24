@@ -1,9 +1,12 @@
-# Raadsmap voor Heemskerk
+# Vergaderverslagen Heemskerk
 
-**Installeren** — Open `Raadsmap.dmg`, sleep de app naar Programma’s en start Raadsmap.
+[Download de nieuwste versie voor macOS](https://github.com/robbertvdzon/vergaderverslagen-heemskerk/releases/latest/download/Vergaderverslagen-Heemskerk.dmg)
+
+**Installeren** — Open `Vergaderverslagen-Heemskerk.dmg`, sleep de app naar Programma’s en start **Vergaderverslagen Heemskerk**.
 Hetzelfde bestand bevat een Intel-uitvoering (macOS 13.4+) en een Apple Silicon-uitvoering
 (macOS 14+). Houd minstens 5 GB vrij. De app is lokaal ondertekend, zonder Apple
 Developer ID of notarisatie. macOS kan de eerste start blokkeren.
+Bij een upgrade vanaf Raadsmap sluit je eerst de oude versie. Je bestaande pdf’s blijven beschikbaar.
 Zie [Apps veilig openen](https://support.apple.com/nl-nl/102445).
 
 **Aanmelden** — Open Instellingen met het schuifjesicoon rechtsonder. Kies ‘Inloggen met ChatGPT’ en volg de stappen in de browser.
@@ -28,9 +31,10 @@ gebruikt de standaardinstelling van Codex.
 
 ## Gebruik
 
-Raadsmap opent op de huidige maand. Onder de kalender vind je de titel,
+De app opent op de huidige maand. Onder de kalender vind je de titel,
 de status en de beschikbare pdf’s van de gekozen vergadering.
-Blader met de pijlen naast het jaartal door de maanden. De kalender toont openbare
+Blader met de pijlen naast het jaartal door de maanden. Vanuit een eerdere maand
+ga je met **Naar deze maand** direct terug naar de huidige maand. De kalender toont openbare
 vergaderingen van Heemskerk tot en met vandaag. Een vinkje markeert dagen met
 verwerkte vergaderingen. De korte namen komen uit de [vergadercategorieën van
 Heemskerk](https://api.notubiz.nl/organisations/2026/gremia?format=json&version=1.10.0).
@@ -69,16 +73,17 @@ bevatten. Controleer belangrijke namen, cijfers en stemmingen in de opname.
 | `*-transcript.pdf` | Volledige automatische transcriptie met tijdcodes per opname |
 
 De app plaatst alleen de drie pdf’s in de vergadermap. Bewerkbare bronbestanden
-staan apart in `~/Library/Application Support/Raadsmap/Werkbestanden/<vergadernummer>/`.
-Bij de eerste start verhuist Raadsmap bestaande bronbestanden en het oude algemene
+staan apart in `~/Library/Application Support/Vergaderverslagen Heemskerk/Werkbestanden/<vergadernummer>/`.
+Bij een upgrade blijft de bestaande map `~/Library/Application Support/Raadsmap/Werkbestanden/` in gebruik.
+Bij de eerste start verhuist de app bestaande bronbestanden en het oude algemene
 verslag naar deze locatie. Het bestaande PRO-verslag blijft behouden.
 Bij nieuwe vergaderingen komen citaten uit het automatische transcript.
 Controleer de woorden en de spreker aan de hand van de opname.
 
 ## Gegevens en software
 
-De maandnaam en de vergadertitel volgen de [huisstijl van PRO](https://progressiefnederland.nl/content/).
-Raadsmap gebruikt Trade Gothic Heavy Condensed als dit lettertype op de Mac
+De maandnaam, het jaartal en de vergadertitel volgen de [huisstijl van PRO](https://progressiefnederland.nl/content/).
+De app gebruikt Trade Gothic Heavy Condensed als dit lettertype op de Mac
 beschikbaar is. Anders gebruikt de app het meegeleverde Roboto Condensed Black
 uit [Google Fonts](https://github.com/google/fonts/tree/main/ofl/robotocondensed)
 onder de SIL Open Font License. Dit verandert de lettertypen van de pdf’s niet.
@@ -109,7 +114,7 @@ resultaten uit `transcripties/` zonder bestanden te overschrijven.
 ```
 
 Bouw op een Apple Silicon-Mac met Rosetta, Xcode Command Line Tools en uv via
-`packaging/release.sh`. Dit maakt `dist/Raadsmap.dmg`. De zelftest gebruikt
+`packaging/release.sh`. Dit maakt `dist/Vergaderverslagen-Heemskerk.dmg`. De zelftest gebruikt
 de eerste 25 seconden van een openbare opname en geen ChatGPT-tegoed.
 De distributie bevat alleen de geselecteerde applicatieonderdelen, modelbestanden,
 licenties en een korte installatiehandleiding. De ontwikkelomgeving en lokale

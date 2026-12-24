@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
+PROGRESS_PREFIX = "VOORTGANG "
 DATA = Path.home() / "Gemeentevergaderingen"
 FROZEN = getattr(sys, "frozen", False)
 RUNTIME = Path(sys.executable).parent
@@ -96,8 +97,8 @@ def model():
 def progress(stage, text, percent=None):
     """Emit one short update for the desktop process or the CLI."""
     logging.info("%s · %s", stage, text)
-    if os.environ.get("RAADSMAP_PROGRESS") == "1":
-        print("RAADSMAP " + json.dumps([stage, text, percent]), flush=True)
+    if os.environ.get("VERGADERVERSLAGEN_PROGRESS") == "1":
+        print(PROGRESS_PREFIX + json.dumps([stage, text, percent]), flush=True)
 
 
 def recovery_path(directory, url):

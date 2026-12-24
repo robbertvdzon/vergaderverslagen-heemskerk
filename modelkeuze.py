@@ -6,6 +6,8 @@ import tempfile
 from dataclasses import dataclass
 from threading import Timer
 
+from identity import SLUG, VERSION
+
 
 @dataclass(frozen=True)
 class Choice:
@@ -37,7 +39,7 @@ def catalog(cli, env):
                         return reply["result"]
                 raise RuntimeError("Geen antwoord van Codex")
 
-            request("initialize", {"clientInfo": {"name": "raadsmap", "version": "1.2"}}, 1)
+            request("initialize", {"clientInfo": {"name": SLUG, "version": VERSION}}, 1)
             request("initialized", {})
             cursor = None
             for number in range(2, 22):

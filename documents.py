@@ -4,6 +4,8 @@ import re
 import shutil
 from pathlib import Path
 
+from identity import APP_NAME
+
 DOCUMENTS = {"samenvatting": "Samenvatting", "transcript": "Transcript", "verslag-PRO": "Verslag PRO"}
 SOURCES = {"samenvatting": "md", "verslag-PRO": "md", "transcript": "txt"}
 
@@ -14,8 +16,12 @@ def folder(root, mid):
 
 def work_folder(root, mid):
     # Keep recoverable source files out of the shareable PDF archive.
-    base = (Path.home() / "Library/Application Support/Raadsmap/Werkbestanden"
-            if root == Path.home() / "Gemeentevergaderingen" else root / ".werk")
+    if root != Path.home() / "Gemeentevergaderingen":
+        return folder(root / ".werk", mid)
+    support = Path.home() / "Library/Application Support"
+    # Continue using the old directory on upgrades, including paused recordings.
+    legacy = support / "Raadsmap" / "Werkbestanden"
+    base = legacy if legacy.is_dir() else support / APP_NAME / "Werkbestanden"
     return folder(base, mid)
 
 
@@ -148,7 +154,7 @@ def render(source, label, mid, target=None):
             story.append(paragraph(re.sub(r"^[-*] ", "•  ", line).removeprefix("> ")))
     flush()
     doc = SimpleDocTemplate(str(tmp), pagesize=A4, topMargin=58, bottomMargin=54,
-                            leftMargin=43, rightMargin=43, title=title, author="Raadsmap")
+                            leftMargin=43, rightMargin=43, title=title, author=APP_NAME)
     doc.build(story, onFirstPage=frame, onLaterPages=frame)
     tmp.replace(target)
     return target

@@ -1,4 +1,4 @@
-Raadsmap includes separately executable components and dynamically linked libraries.
+Vergaderverslagen Heemskerk includes separately executable components and dynamically linked libraries.
 OpenAI Codex CLI 0.164.0 (Apache 2.0) https://github.com/openai/codex
 Whisper small, OpenAI (MIT) https://github.com/openai/whisper
 CTranslate2 model conversion https://huggingface.co/Systran/faster-whisper-small

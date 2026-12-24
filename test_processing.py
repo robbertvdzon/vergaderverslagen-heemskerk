@@ -24,7 +24,7 @@ class ProcessTest(unittest.TestCase):
 assert os.getsid(0) == os.getpid()
 assert os.environ["OPENBLAS_NUM_THREADS"] == "1"
 if sys.argv[2] == "1":
-    print('RAADSMAP ["Transcriptie", "Test", 45]', flush=True)
+    print('VOORTGANG ["Transcriptie", "Test", 45]', flush=True)
     time.sleep(20)
 elif sys.argv[2] == "2":
     sys.exit(5)

@@ -1,5 +1,7 @@
 #!/bin/bash
 set -eu
 mkdir -p dist
-hdiutil create -ov -volname Raadsmap -srcfolder "$(cat build/stage)" -fs HFS+ -format UDZO -imagekey zlib-level=5 dist/Raadsmap.dmg
-hdiutil verify dist/Raadsmap.dmg
+name=$(.venv/bin/python identity.py)
+image="dist/${name// /-}.dmg"
+hdiutil create -ov -volname "$name" -srcfolder "$(cat build/stage)" -fs HFS+ -format UDZO -imagekey zlib-level=5 "$image"
+hdiutil verify "$image"

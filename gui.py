@@ -1,4 +1,4 @@
-"""Raadsmap • lokaal vergaderarchief voor macOS."""
+"""Lokaal vergaderarchief voor Heemskerk op macOS."""
 from collections import defaultdict
 import calendar
 import json
@@ -15,6 +15,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from PySide6.QtSvg import QSvgRenderer
 
 import app
+from identity import APP_NAME, VERSION
 from processing import Processing, worker
 from documents import DOCUMENTS, folder, pdfs, import_previous, migrate_archive
 
@@ -24,7 +25,7 @@ STYLE = """
 QWidget {color:#203e35}
 QMainWindow, QDialog, #body, QScrollArea {background:#fdfbf4;border:0}
 QLabel {background:transparent}
-#year {font:italic 43px 'Iowan Old Style'; color:#ab3519}
+#year {color:#ab3519}
 #rule {background:#203e35}
 #dow {font-weight:600;font-size:12px;padding-left:9px}
 #ready {color:#20634b;font-weight:600;font-size:13px}
@@ -38,6 +39,7 @@ QPushButton#primary:hover {background:#882d15}
 QPushButton#primary:disabled {background:#b3ada3}
 QPushButton#link {color:#ab3519;border-bottom:1px solid #ab3519;border-radius:0;padding:5px 0}
 QPushButton#map, QPushButton#source {color:#606353;padding:4px 0;font-weight:400;font-size:12px}
+QPushButton#current {color:#606353;border:1px solid #cdcbbb;border-radius:14px;padding:6px 12px;font-size:12px}
 QPushButton#nav {font:23px 'Helvetica Neue';border:1px solid #cdcbbb;border-radius:16px;padding:0 0 3px 0}
 QPushButton#latest {color:#606353;padding:2px 0;font-size:12px}
 QPushButton#online {color:#216643}
@@ -301,7 +303,7 @@ class DayCell(W.QAbstractButton):
 class Window(W.QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Raadsmap · Heemskerk")
+        self.setWindowTitle(APP_NAME)
         self.resize(980, 740)
         self.setFont(G.QFont("Helvetica Neue", 14))
         self.setMinimumSize(800, 645)
@@ -339,7 +341,7 @@ class Window(W.QMainWindow):
         self.latest = button("", self.jump_latest, "latest")
         self.setFocusPolicy(C.Qt.StrongFocus)
         self.settings = W.QDialog(self)
-        self.settings.setWindowTitle("Raadsmap · Instellingen")
+        self.settings.setWindowTitle(f"{APP_NAME} · Instellingen")
         settings_layout = W.QVBoxLayout(self.settings)
         settings_layout.setContentsMargins(24, 20, 24, 20)
         settings_layout.setSpacing(12)
@@ -352,7 +354,7 @@ class Window(W.QMainWindow):
         month_info.setSpacing(0)
         mast = row()
         self.month_label = heading("", "month", 46)
-        self.year_label = label("", "year")
+        self.year_label = heading("", "year", 46)
         mast.addWidget(self.month_label)
         mast.addWidget(self.year_label)
         self.older = button("‹", lambda: self.move_month(-1), "nav")
@@ -362,6 +364,8 @@ class Window(W.QMainWindow):
             b.setToolTip(title)
             b.setAccessibleName(title)
             mast.addWidget(b)
+        self.current_btn = button("Naar deze maand", lambda: self.show_month(None), "current")
+        mast.addWidget(self.current_btn)
         mast.addStretch()
         month_info.addWidget(self.latest, 0, C.Qt.AlignLeft)
         month_info.addLayout(mast)
@@ -464,12 +468,12 @@ class Window(W.QMainWindow):
         self.pool.start(Job(self.events, fn, callback))
 
     def explain(self):
-        W.QMessageBox.information(self.settings, "Over Raadsmap",
-            "Blader met de pijlen door de kalender. Kies een vergaderdag en eventueel een tijdstip. "
+        W.QMessageBox.information(self.settings, f"Over {APP_NAME}",
+            "Blader met de pijlen of klik op ‘Naar deze maand’. Kies een vergaderdag en eventueel een tijdstip. "
             "‘Laatst verwerkt’ opent de laatste vergadering met drie pdf’s.\n\n"
             "Stoppen onderbreekt de actieve vergadering. Afgeronde documenten blijven staan. "
             "Een onvoltooide transcriptie begint bij hervatten opnieuw.\n\n"
-            "Bij het starten vraagt Raadsmap het standaardmodel om een licht tekstmodel te kiezen. "
+            "Bij het starten vraagt de app het standaardmodel om een licht tekstmodel te kiezen. "
             "Klik in Instellingen op het tekstmodel voor de toelichting.\n\n"
             "Whisper zet de audio op deze Mac om in tekst. Voor de samenvatting en het verslag gaat "
             "het transcript via Codex naar je eigen ChatGPT-account. Je gebruikslimiet geldt. "
@@ -711,7 +715,9 @@ class Window(W.QMainWindow):
         self.update_latest()
         self.month_label.setText(MONTHS[self.month.month-1])
         self.year_label.setText(str(self.month.year))
-        self.newer.setEnabled(self.month < self.today.replace(day=1))
+        earlier = self.month < self.today.replace(day=1)
+        self.newer.setEnabled(earlier)
+        self.current_btn.setVisible(earlier)
         entries = self.visible_entries()
         by_day = defaultdict(list)
         for e in reversed(entries):
@@ -806,7 +812,7 @@ class Window(W.QMainWindow):
             run = button(caption, lambda: self.process(mid), "primary")
             run.setEnabled(not (self.busy or self.signing_in or self.selecting or mid in self.pending))
             if self.selecting:
-                run.setToolTip("Raadsmap kiest het tekstmodel…")
+                run.setToolTip("De app kiest het tekstmodel…")
             actions.addWidget(run)
         actions.addStretch()
         layout.addLayout(actions)
@@ -814,7 +820,7 @@ class Window(W.QMainWindow):
 
     def closeEvent(self, event):
         if self.busy or self.signing_in:
-            W.QMessageBox.information(self, "Raadsmap is bezig", "Kies eerst Stoppen of wacht tot de verwerking of aanmelding klaar is.")
+            W.QMessageBox.information(self, f"{APP_NAME} is bezig", "Kies eerst Stoppen of wacht tot de verwerking of aanmelding klaar is.")
             event.ignore()
         else:
             event.accept()
@@ -854,7 +860,9 @@ def main():
     if sys.argv[1:2] == ["--verwerk"] and len(sys.argv) == 4:
         return worker(sys.argv[2:])
     qt = W.QApplication(sys.argv)
-    qt.setApplicationName("Raadsmap")
+    qt.setApplicationName(APP_NAME)
+    qt.setApplicationDisplayName(APP_NAME)
+    qt.setApplicationVersion(VERSION)
     qt.setStyle("Fusion")
     qt.setStyleSheet(STYLE)
     if "--zelftest" in sys.argv:
@@ -864,7 +872,7 @@ def main():
     try:
         guard.acquire(timeout=0)
     except Timeout:
-        W.QMessageBox.information(None, "Raadsmap", "Raadsmap of de opdrachtregelversie is al actief.")
+        W.QMessageBox.information(None, APP_NAME, "De app of de opdrachtregelversie is al actief.")
         return 0
     try:
         migrate_archive(app.DATA)

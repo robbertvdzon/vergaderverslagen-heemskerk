@@ -43,10 +43,10 @@ class Processing(C.QObject):
         self.stopping = False
         self.reason = None
         self.group = 0
-        self.temp = tempfile.TemporaryDirectory(prefix="raadsmap-", ignore_cleanup_errors=True)
+        self.temp = tempfile.TemporaryDirectory(prefix="vergaderverslagen-", ignore_cleanup_errors=True)
         env = C.QProcessEnvironment.systemEnvironment()
         env.insert("TMPDIR", self.temp.name)
-        env.insert("RAADSMAP_PROGRESS", "1")
+        env.insert("VERGADERVERSLAGEN_PROGRESS", "1")
         env.insert("OPENBLAS_NUM_THREADS", "1")
         self.child.setProcessEnvironment(env)
         args = [] if app.FROZEN else [sys.argv[0]]
@@ -57,8 +57,8 @@ class Processing(C.QObject):
             line = bytes(self.child.readLine()).decode("utf-8", "replace")
             if self.stopping:
                 continue
-            if line.startswith("RAADSMAP "):
-                self.update.emit(*json.loads(line[9:]))
+            if line.startswith(app.PROGRESS_PREFIX):
+                self.update.emit(*json.loads(line.removeprefix(app.PROGRESS_PREFIX)))
             elif line.startswith("FOUT "):
                 self.reason = json.loads(line[5:])
 
