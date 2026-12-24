@@ -2,7 +2,6 @@
 from collections import defaultdict
 import calendar
 import json
-import logging
 import subprocess
 import sys
 import multiprocessing
@@ -16,6 +15,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QSvgWidget
 
 import app
+from processing import Processing, worker
 from documents import DOCUMENTS, folder, pdfs, import_previous, migrate_archive
 
 MONTHS = "Januari Februari Maart April Mei Juni Juli Augustus September Oktober November December".split()
@@ -46,6 +46,13 @@ QPushButton#slot {color:#a5381c;border:1px solid #cfcdbf}
 QPushButton#slot:checked {background:#a53e22;color:white}
 QPushButton:focus {border:1px solid #ad512d}
 QCheckBox {spacing:7px}
+#task {background:#f0edde;border-radius:8px}
+#taskTitle {font-size:15px;font-weight:650}
+#taskText {font-size:13px;font-weight:500;color:#384b42}
+QPushButton#stop {border:1px solid #aa4425;color:#983619;padding:8px 13px;border-radius:6px}
+QPushButton#stop:hover {background:#f9ddcd}
+QProgressBar {background:#d9d5c6;border:none;border-radius:4px}
+QProgressBar::chunk {background:#28634d;border-radius:4px}
 """
 CASTLE = (Path(__file__).parent / "castle.svg").read_bytes()
 
@@ -90,7 +97,6 @@ def login_ok():
 
 class Events(C.QObject):
     result = C.Signal(object, object)
-    progress = C.Signal(str)
 
 
 class Job(C.QRunnable):
@@ -106,14 +112,20 @@ class Job(C.QRunnable):
         self.events.result.emit(self.callback, value)
 
 
-class Progress(logging.Handler):
-    def __init__(self, events):
-        super().__init__()
-        self.events = events
-
-    def emit(self, record):
-        if record.name == "root":
-            self.events.progress.emit(record.getMessage())
+def meeting_type(title):
+    for prefix, kind in (
+        ("raadsinformatiebijeenkomst", "Raadsinformatie"),
+        ("raadsvergadering", "Raadsvergadering"),
+        ("begrotingsraad", "Raadsvergadering"),
+        ("fractie", "Fractievergadering"),
+        ("commissie", "Commissie"),
+        ("presentatie", "Presentatie"),
+        ("training", "Training"),
+        ("verdiepende sessie", "Verdiepende sessie"),
+    ):
+        if title.casefold().startswith(prefix):
+            return kind
+    return "Vergadering"
 
 
 def status(files, recorded):
@@ -175,6 +187,8 @@ class DayCell(W.QAbstractButton):
         self.setEnabled(bool(entries))
         self.setCursor(C.Qt.PointingHandCursor if entries else C.Qt.ArrowCursor)
         description = " · ".join(f"{e['time']} {e['title']}" for e in entries)
+        if processed:
+            description += "  ·  Verwerkt"
         self.setToolTip(description)
         self.setAccessibleName(f"{fmt(day)} {description}")
         self.update()
@@ -205,10 +219,19 @@ class DayCell(W.QAbstractButton):
             caption.setWeight(G.QFont.DemiBold)
             p.setFont(caption)
             p.setPen(G.QColor("#ffffff" if self.selected else "#a5381c"))
-            if self.today:
+            if self.today and not self.processed:
                 p.drawText(self.rect().adjusted(0, 6, -8, 0), C.Qt.AlignTop | C.Qt.AlignRight, "Vandaag")
-            elif self.processed:
-                p.drawText(self.rect().adjusted(0, 6, -9, 0), C.Qt.AlignTop | C.Qt.AlignRight, "✓")
+            if self.processed:
+                p.save()
+                p.setRenderHint(G.QPainter.Antialiasing)
+                p.translate(self.width()-18, 15)
+                p.setPen(C.Qt.NoPen)
+                p.setBrush(G.QColor("#ffffff" if self.selected else "#206149"))
+                p.drawEllipse(-11, -11, 22, 22)
+                p.setPen(G.QPen(G.QColor("#206149" if self.selected else "#ffffff"),
+                                2.5, C.Qt.SolidLine, C.Qt.RoundCap, C.Qt.RoundJoin))
+                p.drawPolyline(G.QPolygon([C.QPoint(-5, 0), C.QPoint(-1, 4), C.QPoint(6, -4)]))
+                p.restore()
             if self.entries:
                 titles = [short_title(e["title"]) for e in self.entries]
                 available = self.width()-15
@@ -216,7 +239,22 @@ class DayCell(W.QAbstractButton):
                     titles = [f"{len(titles)} afspraken"]
                 elif len(titles) > 2:
                     titles = [titles[0], f"+ {len(titles)-1} andere"]
+                if len(self.entries) == 1:
+                    kind = meeting_type(self.entries[0]["title"])
+                    if kind == "Raadsvergadering" and titles[0] == "Raad":
+                        titles = ["Raadsvergadering"]
+                    elif kind == "Fractievergadering":
+                        titles = ["Fractievergadering"]
+                    elif self.height() >= 58 and kind != "Vergadering":
+                        titles.append(kind)
+                    elif kind == "Commissie":
+                        titles[0] = "Cie. " + titles[0]
                 for i, text in enumerate(titles):
+                    if i and len(self.entries) == 1:
+                        caption.setPixelSize(11)
+                        caption.setWeight(G.QFont.Normal)
+                        p.setFont(caption)
+                        p.setPen(G.QColor("#ffeadf" if self.selected else "#646556"))
                     p.drawText(9, 38 + i * 15, p.fontMetrics().elidedText(text, C.Qt.ElideRight, available))
 
 
@@ -224,7 +262,7 @@ class Window(W.QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Raadsmap · Heemskerk")
-        self.resize(1020, 750)
+        self.resize(1020, 790)
         self.setMinimumSize(800, 645)
         self.events = Events()
         self.events.result.connect(self.dispatch)
@@ -241,6 +279,11 @@ class Window(W.QMainWindow):
         self.active = None
         self.recorded = {}
         self.queue = []
+        self.pause_file = app.DATA / ".onderbroken.json"
+        try:
+            self.paused = {int(mid) for mid in json.loads(self.pause_file.read_text())}
+        except (OSError, ValueError, TypeError):
+            self.paused = set()
         self.pending = set()
         self.cache = app.DATA / ".kalender.json"
         try:
@@ -313,12 +356,37 @@ class Window(W.QMainWindow):
         self.details.setContentsMargins(0, 12, 0, 5)
         self.details.setSpacing(3)
         layout.addLayout(self.details)
+        self.task_panel = W.QFrame()
+        self.task_panel.setObjectName("task")
+        task = W.QGridLayout(self.task_panel)
+        task.setContentsMargins(15, 9, 15, 11)
+        task.setVerticalSpacing(5)
+        task.setHorizontalSpacing(15)
+        task.setColumnStretch(0, 1)
+        self.task_title = label("", "taskTitle")
+        self.task_title.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
+        self.task_text = label("", "taskText")
+        self.task_clock = label("", "muted")
+        self.task_bar = W.QProgressBar()
+        self.task_bar.setTextVisible(False)
+        self.task_bar.setFixedHeight(8)
+        self.stop_btn = button("■   Stoppen", self.stop, "stop")
+        task.addWidget(self.task_title, 0, 0)
+        task.addWidget(self.task_clock, 0, 1, C.Qt.AlignRight)
+        task.addWidget(self.task_text, 1, 0, 1, 2)
+        task.addWidget(self.task_bar, 2, 0, 1, 2)
+        task.addWidget(self.stop_btn, 0, 2, 3, 1)
+        self.task_panel.hide()
+        layout.addWidget(self.task_panel)
+        self.processor = Processing(self)
+        self.processor.update.connect(self.progress)
+        self.processor.done.connect(self.finished)
+        self.elapsed = C.QElapsedTimer()
+        self.tick = C.QTimer(self)
+        self.tick.setInterval(1000)
+        self.tick.timeout.connect(self.update_clock)
         self.info = label("", "muted", True)
         self.info.setAlignment(C.Qt.AlignRight)
-        self.events.progress.connect(self.info.setText)
-        self.logger = Progress(self.events)
-        logging.getLogger().addHandler(self.logger)
-        logging.getLogger().setLevel(logging.INFO)
         layout.addWidget(self.info)
         self.login = button("ChatGPT controleren…", self.signin)
         self.login.setEnabled(False)
@@ -352,6 +420,8 @@ class Window(W.QMainWindow):
         W.QMessageBox.information(self.settings, "Over Raadsmap",
             "Blader met de pijlen door de kalender. Kies een vergaderdag en eventueel een tijdstip. "
             "‘Laatst verwerkt’ opent de laatste vergadering met drie pdf’s.\n\n"
+            "Stoppen onderbreekt de actieve vergadering. Afgeronde documenten blijven staan. "
+            "Een onvoltooide transcriptie begint bij hervatten opnieuw.\n\n"
             "Bij het starten vraagt Raadsmap het standaardmodel om een licht tekstmodel te kiezen. "
             "Klik in Instellingen op het tekstmodel voor de toelichting.\n\n"
             "Whisper zet de audio op deze Mac om in tekst. Voor de samenvatting en het verslag gaat "
@@ -519,7 +589,7 @@ class Window(W.QMainWindow):
         for e in self.entries.values():
             mid = e["mid"]
             if (cutoff <= e["day"] <= self.today.isoformat() and self.recorded.get(mid) and mid != self.active
-                    and mid not in self.queue and not DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys()):
+                    and mid not in self.paused and mid not in self.queue and not DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys()):
                 self.queue.append(mid)
         self.next_job()
 
@@ -534,27 +604,70 @@ class Window(W.QMainWindow):
             self.resume_mid = mid
             self.signin()
             return
+        self.paused.discard(mid)
         self.busy = True
         self.active = mid
-        self.info.setText("Verwerking starten…")
+        entry = self.entries[mid]
+        title = f"{fmt(date.fromisoformat(entry['day']))}   ·   {entry['title']}"
+        self.task_title.setText(title)
+        self.task_title.setToolTip(title)
+        self.info.hide()
+        self.task_panel.show()
+        self.stop_btn.setText("■   Stoppen")
+        self.stop_btn.setEnabled(True)
+        self.elapsed.start()
+        self.update_clock()
+        self.tick.start()
+        self.progress("Voorbereiden", "Verwerking starten", None)
         self.draw()
         model = self.choice.model if self.choice else None
-        self.submit(lambda: app.process(mid, model), self.finished)
+        try:
+            self.processor.start(mid, model)
+        except OSError as exc:
+            self.finished(exc)
+
+    def update_clock(self):
+        self.task_clock.setText(f"Verstreken  ·  {timedelta(seconds=self.elapsed.elapsed()//1000)}")
+
+    def progress(self, stage, text, percent):
+        suffix = "" if percent is None else f"    ·    {percent}%"
+        self.task_text.setText(f"{stage}    ·    {text}{suffix}")
+        self.task_bar.setRange(0, 0 if percent is None else 100)
+        if percent is not None:
+            self.task_bar.setValue(percent)
+
+    def stop(self):
+        if not self.busy:
+            return
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.setText("Stoppen…")
+        self.processor.stop()
 
     def finished(self, result):
         mid = self.active
         self.active = None
         self.busy = False
-        if isinstance(result, Exception):
+        self.tick.stop()
+        self.task_panel.hide()
+        self.info.show()
+        if result == "stopped" and not DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys():
+            self.paused.add(mid)
+            self.info.setText("Gestopt. Opgeslagen documenten blijven bewaard. Kies ‘Hervatten’ om verder te gaan.")
+        elif isinstance(result, Exception):
+            self.paused.add(mid)
             self.recorded[mid] = None
-            reason = str(result) if isinstance(result, RuntimeError) else "Controleer de verbinding, opname en vrije schijfruimte."
-            self.info.setText(f"Verwerking {mid} onderbroken. {reason} Je kunt het opnieuw proberen.")
+            reason = str(result) if isinstance(result, RuntimeError) else "Controleer de vrije schijfruimte."
+            self.info.setText(f"{reason} Kies ‘Hervatten’ om het opnieuw te proberen.")
             self.submit(login_ok, self.set_login)
         elif DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys():
             self.info.setText(f"Gereed  ·  De drie pdf’s staan in {folder(app.DATA, mid)}")
         else:
             self.recorded[mid] = False
             self.info.setText("Er is nog geen openbare opname beschikbaar.")
+        try:
+            app.save(self.pause_file, json.dumps(sorted(self.paused)))
+        except OSError:
+            self.info.setText("De onderbroken vergaderingen konden niet worden bewaard voor de volgende start.")
         self.draw()
         self.next_job()
 
@@ -643,6 +756,8 @@ class Window(W.QMainWindow):
         complete = state == "Verwerkt"
         if mid == self.active:
             state = "Bezig met verwerken…"
+        elif not complete and mid in self.paused:
+            state = "Onderbroken"
         elif mid in self.queue:
             state = "In wachtrij"
         elif mid in self.pending:
@@ -658,7 +773,7 @@ class Window(W.QMainWindow):
             show.setIcon(svg_icon("M2 7V5a1 1 0 0 1 1-1h6l2 2h10a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Zm0 2h20"))
             head.addWidget(show)
         layout.addLayout(head)
-        meta = f"{DAYS[day.weekday()]} {fmt(day)}   ·   {entry['time']} uur   ·   {state}"
+        meta = f"{meeting_type(entry['title'])}   ·   {DAYS[day.weekday()]} {fmt(day)}   ·   {entry['time']} uur   ·   {state}"
         if files:
             meta += f"   ·   {len(files)} " + ("pdf" if len(files) == 1 else "pdf’s")
         layout.addWidget(label(meta, "muted"))
@@ -668,8 +783,9 @@ class Window(W.QMainWindow):
             b = button(DOCUMENTS[key] + "  ↗", lambda p=path: open_path(p), "link")
             b.setToolTip(path.name)
             actions.addWidget(b)
-        if not complete and (self.recorded.get(mid) is not False or files):
-            run = button("Aanvullen" if files else "Verwerken", lambda: self.process(mid), "primary")
+        if mid != self.active and not complete and (self.recorded.get(mid) is not False or files):
+            caption = "Hervatten" if mid in self.paused else ("Aanvullen" if files else "Verwerken")
+            run = button(caption, lambda: self.process(mid), "primary")
             run.setEnabled(not (self.busy or self.signing_in or self.selecting or mid in self.pending))
             if self.selecting:
                 run.setToolTip("Raadsmap kiest het tekstmodel…")
@@ -680,7 +796,7 @@ class Window(W.QMainWindow):
 
     def closeEvent(self, event):
         if self.busy or self.signing_in:
-            W.QMessageBox.information(self, "Raadsmap is bezig", "Wacht tot de verwerking of aanmelding is afgerond.")
+            W.QMessageBox.information(self, "Raadsmap is bezig", "Kies eerst Stoppen of wacht tot de verwerking of aanmelding klaar is.")
             event.ignore()
         else:
             event.accept()
@@ -713,6 +829,8 @@ def selftest():
 
 
 def main():
+    if sys.argv[1:2] == ["--verwerk"] and len(sys.argv) == 4:
+        return worker(sys.argv[2:])
     qt = W.QApplication(sys.argv)
     qt.setApplicationName("Raadsmap")
     qt.setStyle("Fusion")

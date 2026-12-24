@@ -1,5 +1,7 @@
 """Verwerk openbare Heemskerkse vergaderingen, één opname tegelijk."""
 import argparse
+import hashlib
+import threading
 import modelkeuze
 import sys
 import ssl
@@ -90,30 +92,78 @@ def model():
     return WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=2)
 
 
+def progress(stage, text, percent=None):
+    """Emit one short update for the desktop process or the CLI."""
+    logging.info("%s · %s", stage, text)
+    if os.environ.get("RAADSMAP_PROGRESS") == "1":
+        print("RAADSMAP " + json.dumps([stage, text, percent]), flush=True)
+
+
+def recovery_path(directory, url):
+    return directory / ("opname-" + hashlib.sha256(url.encode()).hexdigest() + ".wav")
+
+
+def download(url, audio):
+    # FFmpeg reports the duration and processed time on stderr.
+    duration = None
+    with subprocess.Popen(
+            [FFMPEG, "-nostdin", "-hide_banner", "-nostats", "-progress", "pipe:2",
+             "-xerror", "-y", "-protocol_whitelist", "https,tls,tcp,crypto",
+             "-rw_timeout", "30000000", "-i", url, "-vn", "-ar", "16000", "-ac", "1",
+             str(audio)], stderr=subprocess.PIPE, text=True, errors="replace") as proc:
+        timer = threading.Timer(10800, proc.kill)
+        timer.start()
+        try:
+            for line in proc.stderr:
+                stamp = re.match(r"\s*(Duration: |out_time=)(\d+):(\d+):(\d+)", line)
+                if not stamp:
+                    continue
+                key, hours, minutes, seconds = stamp.groups()
+                value = int(hours)*3600 + int(minutes)*60 + int(seconds)
+                if key == "Duration: ":
+                    duration = value
+                else:
+                    progress("Opname ophalen", elapsed(value, duration),
+                             min(99, 100*value//duration) if duration else None)
+            if proc.wait():
+                raise RuntimeError("De opname kon niet worden opgehaald.")
+        finally:
+            timer.cancel()
+
+
+def elapsed(value, duration):
+    return str(timedelta(seconds=value)) + (f" van {timedelta(seconds=duration)}" if duration else "")
+
+
 def transcribe(url):
-    with tempfile.NamedTemporaryFile(dir=DATA, suffix=".wav", delete=False) as tmp:
-        audio = Path(tmp.name)
-    try:
-        subprocess.run([FFMPEG, "-nostdin", "-loglevel", "error", "-xerror", "-y",
-                        "-protocol_whitelist", "https,tls,tcp,crypto", "-rw_timeout", "30000000",
-                        "-i", url, "-vn", "-ar", "16000", "-ac", "1", str(audio)],
-                       check=True, timeout=10800)
+    with tempfile.TemporaryDirectory() as work:
+        audio = Path(work) / "opname.wav"
+        download(url, audio)
         return recognize(audio)
-    finally:
-        audio.unlink(missing_ok=True)
 
 
 def recognize(audio):
+    progress("Transcriptie", "Spraakherkenning laden", 0)
     import numpy as np
     lines = []
     with wave.open(str(audio)) as f:
         assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (16000, 1, 2)
+        duration = max(1, f.getnframes() // 16000)
+        last = -1
         while chunk := f.readframes(16000 * 600):
             start = (f.tell() - len(chunk) // 2) // 16000
-            logging.info("Transcriptie vanaf %s", timedelta(seconds=start))
+            progress("Transcriptie", elapsed(start, duration), 100*start//duration)
             samples = np.frombuffer(chunk, dtype="<i2").astype("float32") / 32768
             segments, _ = model().transcribe(samples, language="nl", vad_filter=True, beam_size=2)
-            lines.extend((start + int(s.start), s.text.strip()) for s in segments if s.text.strip())
+            for segment in segments:
+                if segment.text.strip():
+                    lines.append((start + int(segment.start), segment.text.strip()))
+                position = min(duration, start + int(segment.end))
+                if position >= last + 5:
+                    progress("Transcriptie", elapsed(position, duration), min(99, 100*position//duration))
+                    last = position
+            position = min(duration, f.tell() // 16000)
+            progress("Transcriptie", elapsed(position, duration), 100*position//duration)
     if not lines:
         raise ValueError("Geen spraak gevonden")
     return lines
@@ -195,6 +245,8 @@ def source_for_reports(text, generate=None):
             if cut <= 0:
                 cut = 90000
             chunk = text[:cut]
+            position = previous_size - len(text)
+            progress("Werknotities", f"Tekstdeel {len(chunks)+1}", position*100//previous_size)
             chunks.append(generate(part + chunk, NOTES))
             parts = re.findall(r"^Deel [0-9]+$", chunk, re.MULTILINE)
             if parts:
@@ -224,6 +276,7 @@ def process(mid, text_model=None):
     if DOCUMENTS.keys() <= pdfs(DATA, mid).keys():
         return created
     if not transcript.exists() or not transcript.stat().st_size:
+        progress("Voorbereiden", "Openbare opname controleren")
         event, videos = recording(mid)
         if not videos:
             logging.info("Nog geen opname voor %d", mid)
@@ -231,11 +284,22 @@ def process(mid, text_model=None):
         directory.mkdir(parents=True, exist_ok=True)
         day = event["start_dates"]["start_date"]["@attributes"]["date"]
         lines = [f'{day} · {event["title"]}', f'https://heemskerk.raadsinformatie.nl/vergadering/{mid}']
+        recovered = []
         for i, video in enumerate(videos, 1):
-            logging.info("%s · opname %d ophalen", lines[0], i)
+            progress("Opname ophalen", f"Opname {i} van {len(videos)}", 0)
             lines.append(f"\nDeel {i}")
-            lines.extend(f"[{timedelta(seconds=t)}] {s}" for t, s in transcribe(stream(video)))
+            url = stream(video)
+            cached = recovery_path(directory, url)
+            if cached.is_file():
+                recovered.append(cached)
+                segments = recognize(cached)
+            else:
+                segments = transcribe(url)
+            lines.extend(f"[{timedelta(seconds=t)}] {s}" for t, s in segments)
         save(transcript, "\n".join(lines))
+        for audio in recovered:
+            audio.unlink(missing_ok=True)
+        progress("Transcriptie", "Transcript als pdf opslaan", 100)
     complete_pdfs(DATA, mid)
     text = transcript.read_text(encoding="utf-8")
     generate = partial(chatgpt, model=text_model) if text_model else chatgpt
@@ -246,11 +310,12 @@ def process(mid, text_model=None):
     ):
         if key in pdfs(DATA, mid):
             continue
-        logging.info("%s maken via ChatGPT voor %d", label, mid)
+        progress(DOCUMENTS[key], "Tekst opstellen met ChatGPT")
         header = (f"# {text.splitlines()[0]} · {label}\n\n"
                   f"[Opname en agenda](https://heemskerk.raadsinformatie.nl/vergadering/{mid})"
                   " · Automatisch opgesteld, geen officiële notulen.\n\n")
         save(path, header + generate(source, task) + "\n")
+        progress(DOCUMENTS[key], "Pdf opslaan")
         complete_pdfs(DATA, mid)
         logging.info("Klaar: %s", path)
     return True

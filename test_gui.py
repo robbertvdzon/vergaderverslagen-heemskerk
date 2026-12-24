@@ -39,7 +39,7 @@ class AgendaTest(unittest.TestCase):
             path.write_bytes(b"%PDF")
         self.win = gui.Window()
         self.addCleanup(self.win.close)
-        self.addCleanup(gui.logging.getLogger().removeHandler, self.win.logger)
+        self.start = self.enterContext(patch.object(self.win.processor, "start"))
         self.win.show()
         self.win.loaded(self.entries[1:], self.win.revision, self.win.month, self.win.last)
         self.qt.processEvents()
@@ -94,10 +94,47 @@ class AgendaTest(unittest.TestCase):
         self.assertFalse(self.win.busy)
         self.win.model_selected(gui.app.modelkeuze.Choice("fast", "Advies"))
         self.assertEqual(self.win.active, 2)
-        with patch.object(gui.app, "process") as process:
-            self.win.submit.call_args.args[0]()
-            process.assert_called_once_with(2, "fast")
+        self.start.assert_called_once_with(2, "fast")
         self.win.busy = False
+
+    def test_stop_active_meeting_from_another_month(self):
+        self.win.signed_in = True
+        self.win.process(2)
+        self.win.older.click()
+        self.win.processor.update.emit("Transcriptie", "0:10:00 van 1:00:00", 16)
+        self.assertIn("Raad", self.win.task_title.text())
+        self.assertEqual(self.win.task_bar.value(), 16)
+        self.assertTrue(self.win.stop_btn.isVisible())
+        with patch.object(self.win.processor, "stop") as stop:
+            self.win.stop_btn.click()
+            stop.assert_called_once()
+        self.win.processor.done.emit("stopped")
+        self.assertFalse(self.win.busy)
+        self.assertFalse(self.win.task_panel.isVisible())
+        self.assertEqual(json.loads(self.win.pause_file.read_text()), [2])
+        self.win.auto.setChecked(True)
+        self.win.received(2, True)
+        self.start.assert_called_once()
+        self.win.process(2)
+        self.assertEqual(self.start.call_count, 2)
+        self.win.finished(False)
+        self.assertEqual(json.loads(self.win.pause_file.read_text()), [])
+
+    def test_worker_failure(self):
+        self.win.signed_in = True
+        self.win.process(2)
+        self.win.processor.done.emit(RuntimeError("Gestopt door macOS"))
+        self.assertFalse(self.win.busy)
+        self.assertIn("Gestopt door macOS", self.win.info.text())
+        self.assertIn(2, self.win.paused)
+        self.assertTrue(self.win.isVisible())
+
+    def test_types(self):
+        self.assertEqual(gui.meeting_type("Commissie Ruimte"), "Commissie")
+        self.assertEqual(gui.meeting_type("Raadsvergadering Begrotingsraad"), "Raadsvergadering")
+        self.assertEqual(gui.meeting_type("Fractievergaderingen"), "Fractievergadering")
+        self.assertEqual(gui.meeting_type("Raadsinformatiebijeenkomst IJmond"), "Raadsinformatie")
+        self.assertEqual(gui.meeting_type("Onbekend"), "Vergadering")
 
     def test_catalog_failure(self):
         self.win.set_login(True)

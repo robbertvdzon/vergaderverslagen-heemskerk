@@ -31,13 +31,20 @@ gebruikt de standaardinstelling van Codex.
 Raadsmap opent op de huidige maand. Blader met de pijlen naast het jaartal door de
 maanden of kies ‘Deze maand’ om terug te keren. De kalender toont openbare
 vergaderingen van Heemskerk tot en met vandaag. Een vinkje markeert dagen met
-verwerkte vergaderingen. Klik op een vergaderdag en kies zo nodig het tijdstip.
+verwerkte vergaderingen. De app leidt het vergadertype af uit de titel van de gemeente.
+Klik op een vergaderdag en kies zo nodig het tijdstip.
 ‘Bron’ opent de agenda. ‘Laatst verwerkt’ springt naar de recentst verwerkte
 vergadering. Via het schuifjesicoon bereik je ChatGPT, automatisch verwerken
 en de archiefmap.
 
 - **Geen opname** betekent dat de bron nog geen openbare opname vermeldt.
 - **Verwerken** downloadt de opname en maakt de documenten. Laat de app open.
+- De voortgang onderaan blijft zichtbaar bij het bladeren. Tijdens het ophalen en
+  transcriberen zie je hoeveel opnametijd is verwerkt. Het percentage geldt voor
+  de betreffende stap. Bij ChatGPT zie je de taak en de verstreken tijd.
+- **Stoppen** onderbreekt alleen de actieve vergadering. Afgeronde documenten
+  blijven bewaard. Automatische verwerking slaat die vergadering over totdat je
+  **Hervatten** kiest. Een niet-afgeronde transcriptie begint opnieuw bij het begin.
 - **Deels verwerkt** betekent dat er al pdf’s zijn. Met ‘Aanvullen’ gebruikt de app
   een eerder transcript opnieuw en herstelt hij ontbrekende documenten.
 - **Verwerkt** betekent dat alle drie de pdf’s op deze Mac staan. Klik op een titel
@@ -72,6 +79,10 @@ per uur en wordt na verwerking verwijderd. ChatGPT ontvangt de transcripttekst
 voor de samenvatting en het verslag. Lange transcripties worden in delen verwerkt.
 De openbare kalender en de opnamen komen van NotuBiz. Er is geen achtergrondservice,
 OpenShift-installatie of Telegram-koppeling.
+
+De app start de verwerking in een afzonderlijk proces. Daardoor blijft de
+kalender beschikbaar als de spraakherkenning uitvalt. Stoppen beëindigt ook
+de bijbehorende download of Codex-opdracht.
 
 ## Ontwikkeling
 

@@ -159,3 +159,19 @@ class Tests(unittest.TestCase):
             chat.assert_called_once_with("Bron", app.REPORT)
             self.assertTrue((directory/"42-verslag-PRO.pdf").exists())
             self.assertFalse((directory/"42-verslag.pdf").exists())
+
+    def test_recover_audio_only_for_same_source(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), \
+                patch.object(app, "recording", return_value=(EVENT, [VIDEO])), \
+                patch.object(app, "recognize", return_value=[(1, "Welkom")]) as recognize, \
+                patch.object(app, "transcribe") as download, \
+                patch.object(app, "chatgpt", return_value="Test"):
+            directory = app.work_folder(app.DATA, 42)
+            directory.mkdir(parents=True)
+            cached = app.recovery_path(directory, app.stream(VIDEO))
+            cached.touch()
+            self.assertTrue(app.process(42))
+            download.assert_not_called()
+            recognize.assert_called_once_with(cached)
+            self.assertFalse(cached.exists())
+            self.assertTrue((directory/"42-transcript.txt").exists())
