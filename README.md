@@ -28,8 +28,9 @@ gebruikt de standaardinstelling van Codex.
 
 ## Gebruik
 
-Raadsmap opent op de huidige maand. Blader met de pijlen naast het jaartal door de
-maanden. De kalender toont openbare
+Raadsmap opent op de huidige maand. Links staat de kalender, rechts het dossier
+van de gekozen vergadering met de titel, de status en de beschikbare pdf’s.
+Blader met de pijlen naast het jaartal door de maanden. De kalender toont openbare
 vergaderingen van Heemskerk tot en met vandaag. Een vinkje markeert dagen met
 verwerkte vergaderingen. De korte namen komen uit de [vergadercategorieën van
 Heemskerk](https://api.notubiz.nl/organisations/2026/gremia?format=json&version=1.10.0).
@@ -75,6 +76,12 @@ Bij nieuwe vergaderingen komen citaten uit het automatische transcript.
 Controleer de woorden en de spreker aan de hand van de opname.
 
 ## Gegevens en software
+
+De maandnaam en de vergadertitel volgen de [huisstijl van PRO](https://progressiefnederland.nl/content/).
+Raadsmap gebruikt Trade Gothic Heavy Condensed als dit lettertype op de Mac
+beschikbaar is. Anders gebruikt de app het meegeleverde Roboto Condensed Black
+uit [Google Fonts](https://github.com/google/fonts/tree/main/ofl/robotocondensed)
+onder de SIL Open Font License. Dit verandert de lettertypen van de pdf’s niet.
 
 FFmpeg en faster-whisper met het model Whisper Small draaien lokaal op de Mac. De tijdelijke audio kost ongeveer 115 MB
 per uur en wordt na verwerking verwijderd. ChatGPT ontvangt de transcripttekst

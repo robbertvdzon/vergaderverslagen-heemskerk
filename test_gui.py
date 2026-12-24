@@ -44,6 +44,29 @@ class AgendaTest(unittest.TestCase):
         self.win.loaded(self.entries[1:], self.win.revision, self.win.month, self.win.last)
         self.qt.processEvents()
 
+    def test_dossier_layout_and_heads(self):
+        self.win.resize(800, 645)
+        self.win.entries[2]["title"] = "Raadsinformatiebijeenkomst Veiligheid en openbare orde"
+        self.win.pick(2)
+        self.qt.processEvents()
+        logo = self.win.findChild(gui.W.QLabel, "logo")
+        self.assertFalse(logo.pixmap().isNull())
+        self.assertGreater(logo.x(), self.win.month_label.x())
+        panel = self.win.details.itemAt(0).widget()
+        title = panel.findChild(gui.W.QLabel, "meeting")
+        self.assertEqual(title.accessibleName(), self.win.entries[2]["title"])
+        self.assertLess(self.win.cells[6].geometry().right(), self.win.dossier.x())
+        self.assertEqual(self.win.dossier.horizontalScrollBar().maximum(), 0)
+        for widget in (title, self.win.month_label):
+            info = widget.fontInfo()
+            self.assertEqual((info.family(), info.styleName()), gui.heading_face())
+            self.assertEqual(widget.font().capitalization(), gui.G.QFont.AllUppercase)
+
+    def test_prefer_installed_pro_face(self):
+        with patch.object(gui.G.QFontDatabase, "families", return_value=["Trade Gothic Next LT Pro"]), \
+             patch.object(gui.G.QFontDatabase, "styles", return_value=["Regular", "Heavy Condensed Italic", "Heavy Condensed"]):
+            self.assertEqual(gui.heading_face.__wrapped__(), ("Trade Gothic Next LT Pro", "Heavy Condensed"))
+
     def test_calendar(self):
         self.assertEqual(self.win.month, date(2026, 12, 1))
         self.assertFalse(self.win.newer.isEnabled())

@@ -7,3 +7,5 @@ https://github.com/imageio/imageio-ffmpeg and https://ffmpeg.org/releases/ffmpeg
 PySide6 and Qt 6.8.3 (LGPL) https://download.qt.io/archive/qt/6.8/6.8.3/
 Python 3.12.13 https://www.python.org/downloads/source/
 Other notices and licenses are supplied in the Licenses directory.
+
+Roboto Condensed (SIL OFL 1.1) https://github.com/google/fonts/tree/main/ofl/robotocondensed
