@@ -49,7 +49,8 @@ def build():
             "Je hebt minstens 5 GB vrije ruimte nodig en een internetverbinding voor "
             "de agenda, opnamen en ChatGPT.\n\n"
             "Intel vereist macOS 13.4 of hoger. Apple Silicon vereist macOS 14 of hoger.\n\n"
-            "Whisper schrijft de audio lokaal uit. Voor de samenvatting en het PRO-verslag "
+            "Whisper werkt standaard lokaal. Optioneel kun je per vergadering betaalde online "
+            "transcriptie via OpenRouter kiezen. Voor de samenvatting en het PRO-verslag "
             "gaat de transcripttekst naar ChatGPT.", encoding="utf-8")
         (resources / "klaar.txt").write_text(
             f"Open {APP_NAME} in Programma’s.\n\n"

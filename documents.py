@@ -143,8 +143,13 @@ def render(source, label, mid, target=None):
             continue
         match = re.match(r"^(\[\d+:\d\d:\d\d\])\s+(.*)", line)
         if match and source.suffix == ".txt":
-            story.append(Table([[paragraph(match[1], 9, True, teal, 0),
-                                 paragraph(match[2], 10.4, gap=0)]], colWidths=[65, width-160],
+            speaker = re.match(r"^\*\*(.+?)\*\* (.*)$", match[2])
+            if speaker:
+                content = [paragraph(speaker[1], 10.4, True, teal, 2),
+                           paragraph(speaker[2], 10.4, gap=0)]
+            else:
+                content = paragraph(match[2], 10.4, gap=0)
+            story.append(Table([[paragraph(match[1], 9, True, teal, 0), content]], colWidths=[65, width-160],
                                style=[("VALIGN", (0, 0), (-1, -1), "TOP"),
                                       ("TOPPADDING", (0, 0), (-1, -1), 2),
                                       ("BOTTOMPADDING", (0, 0), (-1, -1), 2)], splitInRow=1))
@@ -172,3 +177,20 @@ def complete_pdfs(root, mid):
                 render(source, DOCUMENTS[name], mid, pdf)
                 created = True
     return created
+
+
+SOCIAL = "## Voor sociale media"
+
+
+def extract_post(text):
+    before, sep, post = text.partition("\n" + SOCIAL + "\n")
+    if not sep or not before.strip() or not post.strip() or re.search(r"^#{1,6}\s", post, re.M):
+        return ""
+    return post.strip()
+
+
+def social_post(root, mid):
+    try:
+        return extract_post((work_folder(root, mid) / f"{mid}-samenvatting.md").read_text())
+    except (OSError, UnicodeError):
+        return ""

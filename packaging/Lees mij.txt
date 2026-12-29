@@ -12,7 +12,9 @@ Vergaderverslagen Heemskerk voor macOS
 
 De app kiest zelf tussen Intel (macOS 13.4+) en Apple Silicon (macOS 14+).
 Houd minstens 5 GB vrij. Internet is nodig voor de kalender, opnamen en ChatGPT.
-De audio wordt op je Mac uitgeschreven. Voor de samenvatting en het verslag gaat de tekst
+Standaard schrijft Whisper de audio op je Mac uit. Voor snelle online transcriptie kun je
+in Instellingen een eigen OpenRouter-account met tegoed koppelen. Je bevestigt per
+vergadering de kosten voordat de audio online gaat. Voor de samenvatting en het verslag gaat de tekst
 naar OpenAI via je ChatGPT-account. Je Codex-limiet is van toepassing.
 
 Deze proefversie heeft geen Apple Developer ID of Apple-notarisatie. macOS kan de app blokkeren.

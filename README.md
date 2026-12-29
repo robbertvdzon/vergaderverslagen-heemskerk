@@ -27,6 +27,54 @@ Een bestaande Codex-aanmelding wordt herkend. Een API-sleutel is niet nodig.
 Een ChatGPT-desktopsessie alleen is geen garantie dat Codex al is aangemeld.
 De gebruikslimieten van de gebruiker gelden.
 
+## Bijwerken
+
+Vanaf 1.9.0 controleert de app bij het starten op GitHub of er een nieuwere
+openbare versie met installatiepakket is. Hiervoor is geen GitHub-account nodig.
+Je kunt ook via **Instellingen → Zoek naar updates** controleren.
+Klik bij een nieuwe versie op **Download en sluit app**. Open het gedownloade
+.pkg-bestand in Downloads en start de app na installatie opnieuw vanuit Programma’s.
+Er wordt niets geïnstalleerd zonder jouw toestemming. Rond lopende taken eerst af.
+Bij problemen met GitHub kun je de app gewoon blijven gebruiken.
+
+## Transcriptie kiezen
+
+Standaard werkt Whisper Small op de Mac. Dit kost geen OpenRouter-tegoed.
+Voor snellere transcriptie kun je bij **Instellingen → OpenRouter koppelen**
+een eigen [OpenRouter-account](https://openrouter.ai/) met tegoed koppelen.
+Geef toestemming in je browser. De aanmelding kan een adres met
+`localhost` tonen. De sleutel wordt op deze Mac in de sleutelhanger bewaard.
+Deel de sleutel niet. Ontkoppelen verwijdert de lokale koppeling. Je kunt
+de sleutel ook [bij OpenRouter intrekken](https://openrouter.ai/settings/keys).
+
+De app haalt eerst de openbare opname op en berekent de geschatte kosten in
+Amerikaanse dollars aan de hand van de resterende duur en de gepubliceerde tarieven.
+Pas bij **Online verwerken** gaan de audio en de openbare namen via OpenRouter
+naar een aanbieder van Whisper Large v3 Turbo. Je kunt ook eenmalig **Lokaal verwerken**
+kiezen of online transcriptie in Instellingen uitvinken. Zonder prijsindicatie is
+alleen de lokale optie beschikbaar. De raming is geen maximumbedrag.
+
+Bij de vergadering staan de kosten die OpenRouter voor de opgeslagen delen
+heeft gemeld. Ook een onderbroken aanvraag kan kosten opleveren. Controleer het
+volledige verbruik bij OpenRouter. Bij hervatten gebruikt de app afgeronde online
+delen van dezelfde opname opnieuw. Een onvoltooide lokale transcriptie begint opnieuw.
+
+## Sprekers en sociale media
+
+De openbare sprekerslijst van elke vergadering levert naamhints voor de
+spraakherkenning en helpt de spelling controleren. Online hangt ondersteuning
+voor naamhints af van de aanbieder. De app koppelt sprekers op basis van de
+tijdcodes van NotuBiz. Voorzitters en wethouders krijgen hun functie als label.
+Dit is geen stemherkenning. Ontbrekende markeringen, meerdere opnamen en
+interrupties kunnen tot ontbrekende of onjuiste labels leiden.
+
+De samenvatting eindigt met één conceptbericht namens PRO Heemskerk.
+Klik op **Kopieer socialmediabericht** om het bericht zonder de samenvatting
+te kopiëren. Controleer de tekst vóór publicatie. De app plaatst niets online.
+Bij een oudere vergadering met lokaal brontranscript kun je **Bijwerken**
+kiezen. De app vult de bestaande tekst waar mogelijk aan met namen en maakt
+via ChatGPT nieuwe teksten. Je vorige set blijft in de werkmap bewaard.
+
 ## Automatische modelkeuze
 
 Na aanmelding vraagt de Mac-app bij elke start de zichtbare tekstmodellen op via
@@ -38,7 +86,7 @@ Bij problemen met de keuze gebruikt hij het standaardmodel. Klik in Instellingen
 ‘Tekstmodel’ voor de lijst, de keuze en de reden. Het advies is geen kwaliteitstest.
 
 De keuze geldt voor de werknotities, samenvattingen en verslagen tijdens deze
-sessie. Whisper Small blijft lokaal de audio uitschrijven. De losse opdrachtregelversie
+sessie. De transcriptiekeuze staat hier los van. De losse opdrachtregelversie
 gebruikt de standaardinstelling van Codex.
 
 ## Gebruik
@@ -67,7 +115,7 @@ instellingen kun je direct controleren. Je start elke verwerking zelf.
   transcriberen zie je hoeveel opnametijd is verwerkt. Het percentage geldt voor
   de betreffende stap. Bij ChatGPT zie je de taak en de verstreken tijd.
 - **Stoppen** onderbreekt alleen de actieve vergadering. Afgeronde documenten
-  blijven bewaard. Bij **Hervatten** begint een onafgeronde transcriptie opnieuw.
+  blijven bewaard. Bij **Hervatten** blijven afgeronde online delen beschikbaar.
 - **Deels verwerkt** betekent dat er al pdf’s zijn. Met ‘Aanvullen’ gebruikt de app
   een eerder transcript opnieuw en herstelt hij ontbrekende documenten.
 - **Verwerkt** betekent dat alle drie de pdf’s op deze Mac staan. Klik op een titel
@@ -80,9 +128,9 @@ bevatten. Controleer belangrijke namen, cijfers en stemmingen in de opname.
 
 | Bestand | Inhoud |
 | --- | --- |
-| `*-samenvatting.pdf` | Belangrijkste uitkomsten voor inwoners |
+| `*-samenvatting.pdf` | Uitkomsten voor inwoners en één socialmediabericht voor PRO |
 | `*-verslag-PRO.pdf` | Argumenten per fractie, reacties, stemmingen en toezeggingen. Een aparte afsluiting voor herkenbare bijdragen van PRO. |
-| `*-transcript.pdf` | Volledige automatische transcriptie met tijdcodes per opname |
+| `*-transcript.pdf` | Transcript met tijdcodes en waar beschikbaar naam en partij of functie |
 
 De app plaatst alleen de drie pdf’s in de vergadermap. Bewerkbare bronbestanden
 staan apart in `~/Library/Application Support/Vergaderverslagen Heemskerk/Werkbestanden/<vergadernummer>/`.
@@ -100,9 +148,9 @@ beschikbaar is. Anders gebruikt de app het meegeleverde Roboto Condensed Black
 uit [Google Fonts](https://github.com/google/fonts/tree/main/ofl/robotocondensed)
 onder de SIL Open Font License. Dit verandert de lettertypen van de pdf’s niet.
 
-FFmpeg en faster-whisper met het model Whisper Small draaien lokaal op de Mac. De tijdelijke audio kost ongeveer 115 MB
+FFmpeg draait lokaal. Standaard draait ook Whisper Small lokaal. De tijdelijke audio kost ongeveer 115 MB
 per uur en wordt na verwerking verwijderd. ChatGPT ontvangt de transcripttekst
-voor de samenvatting en het verslag. Lange transcripties worden in delen verwerkt.
+voor de samenvatting, het socialmediabericht en het verslag. Lange transcripties worden in delen verwerkt.
 De openbare kalender en de opnamen komen van NotuBiz. Er is geen achtergrondservice,
 OpenShift-installatie of Telegram-koppeling.
 

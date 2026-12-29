@@ -5,3 +5,4 @@ certifi
 imageio-ffmpeg==0.8.2
 filelock
 numpy==1.26.4
+keyring==25.7.0

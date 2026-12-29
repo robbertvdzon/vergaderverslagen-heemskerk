@@ -30,7 +30,7 @@ class ModelTest(unittest.TestCase):
 
     def test_choice_used_for_notes_and_both_reports(self):
         with tempfile.TemporaryDirectory() as work, patch.object(app, "DATA", Path(work)), \
-                patch.object(app, "complete_pdfs"), patch.object(app, "ask_codex", return_value="Tekst") as ask:
+                patch.object(app, "complete_pdfs"), patch.object(app, "ask_codex", return_value="Tekst\n## Voor sociale media\nWij delen een terugblik.") as ask:
             folder = Path(work) / "42"
             folder.mkdir()
             (folder / "42-transcript.txt").write_text("Vergadering\n" + "zin\n" * 23000)

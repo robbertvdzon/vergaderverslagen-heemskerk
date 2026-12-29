@@ -10,10 +10,22 @@ from PySide6 import QtCore as C
 import app
 
 
+def confirm_upload(offer):
+    print("OFFER " + json.dumps(offer), flush=True)
+    choice = sys.stdin.readline().strip()
+    if choice not in ("online", "local"):
+        raise RuntimeError("Geen toestemming ontvangen.")
+    return choice == "online"
+
+
 def worker(args):
     # This runs on the main thread of the child, never in the GUI thread pool.
     try:
-        app.process(int(args[0]), args[1] or None)
+        confirm = confirm_upload if os.getenv("VERGADERVERSLAGEN_ONLINE") == "1" else None
+        if os.getenv("VERGADERVERSLAGEN_UPDATE") == "1":
+            app.update_existing(int(args[0]), args[1] or None)
+        else:
+            app.process(int(args[0]), args[1] or None, confirm)
     except Exception as exc:
         reason = str(exc) if isinstance(exc, RuntimeError) else (
             "Controleer de verbinding, de opname en de vrije schijfruimte.")
@@ -25,6 +37,9 @@ def worker(args):
 class Processing(C.QObject):
     update = C.Signal(str, str, object)
     done = C.Signal(object)
+    offer = C.Signal(object)
+    online = False
+    refresh_existing = False
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -51,6 +66,8 @@ class Processing(C.QObject):
         env.insert("TMPDIR", self.temp.name)
         env.insert("VERGADERVERSLAGEN_PROGRESS", "1")
         env.insert("OPENBLAS_NUM_THREADS", "1")
+        env.insert("VERGADERVERSLAGEN_ONLINE", "1" if self.online else "0")
+        env.insert("VERGADERVERSLAGEN_UPDATE", "1" if self.refresh_existing else "0")
         self.child.setProcessEnvironment(env)
         args = [] if app.FROZEN else [sys.argv[0]]
         self.child.start(sys.executable, args + ["--verwerk", str(mid), model or ""])
@@ -62,6 +79,8 @@ class Processing(C.QObject):
                 continue
             if line.startswith(app.PROGRESS_PREFIX):
                 self.update.emit(*json.loads(line.removeprefix(app.PROGRESS_PREFIX)))
+            elif line.startswith("OFFER "):
+                self.offer.emit(json.loads(line[6:]))
             elif line.startswith("FOUT "):
                 self.reason = json.loads(line[5:])
 

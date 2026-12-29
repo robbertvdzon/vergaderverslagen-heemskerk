@@ -136,7 +136,9 @@ class AgendaTest(unittest.TestCase):
             second.received(3, True)
             second.timer.timeout.emit()
             process.assert_not_called()
-        self.assertFalse(second.findChildren(gui.W.QCheckBox))
+        self.assertEqual(second.findChildren(gui.W.QCheckBox), [second.use_online])
+        self.assertFalse(second.use_online.isChecked())
+        self.assertFalse(second.use_online.isEnabled())
         self.assertTrue(second.current_btn.isHidden())
         self.assertTrue(second.settings.isAncestorOf(second.refresh_btn))
 
@@ -232,3 +234,41 @@ class AgendaTest(unittest.TestCase):
         self.assertIsNone(self.win.choice.model)
         self.assertFalse(self.win.selecting)
         self.assertTrue(self.win.model_btn.isEnabled())
+
+    def test_check_update_and_open_download(self):
+        self.win.checked_updates(RuntimeError())
+        self.assertFalse(self.win.update_btn.isVisible())
+        self.win.checked_updates(gui.updates.Release("1.10.0", 999))
+        self.assertTrue(self.win.update_btn.isVisible())
+        with patch.object(gui.G.QDesktopServices, "openUrl", return_value=True) as browser:
+            def download():
+                dialog = self.qt.activeModalWidget()
+                next(b for b in dialog.buttons() if b.text() == "Download en sluit app").click()
+            gui.C.QTimer.singleShot(20, download)
+            self.win.update_btn.click()
+            self.assertEqual(browser.call_args.args[0].toString(), self.win.release.download)
+            self.assertFalse(self.win.isVisible())
+
+    def test_copy_only_the_post(self):
+        folder = gui.work_folder(gui.app.DATA, 1)
+        folder.mkdir(parents=True)
+        (folder / "1-samenvatting.md").write_text("Kort\n## Voor sociale media\nWij delen een terugblik.")
+        self.win.latest.click()
+        with patch.object(gui.W.QApplication, "clipboard") as clipboard:
+            panel = self.win.details.itemAt(0).widget()
+            next(b for b in panel.findChildren(gui.W.QPushButton) if b.text() == "Kopieer socialmediabericht").click()
+            clipboard.return_value.setText.assert_called_once_with("Wij delen een terugblik.")
+
+    def test_prompt_before_upload(self):
+        self.win.busy = True
+        try:
+            with patch.object(self.win.processor.child, "write") as send:
+                for text, expected in (("Lokaal verwerken", b"local\n"), ("Online verwerken", b"online\n")):
+                    def choose():
+                        dialog = self.qt.activeModalWidget()
+                        next(b for b in dialog.buttons() if b.text() == text).click()
+                    gui.C.QTimer.singleShot(20, choose)
+                    self.win.confirm_upload([123, 0.01, 0.02])
+                    send.assert_called_with(expected)
+        finally:
+            self.win.busy = False

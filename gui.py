@@ -15,6 +15,9 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from PySide6.QtSvg import QSvgRenderer
 
 import app
+import online
+import updates
+from documents import social_post, work_folder
 from identity import APP_NAME, VERSION
 from processing import Processing, worker
 from documents import DOCUMENTS, folder, pdfs, import_previous, migrate_archive
@@ -429,6 +432,7 @@ class Window(W.QMainWindow):
         layout.addWidget(self.task_panel)
         self.processor = Processing(self)
         self.processor.update.connect(self.progress)
+        self.processor.offer.connect(self.confirm_upload)
         self.processor.done.connect(self.finished)
         self.elapsed = C.QElapsedTimer()
         self.tick = C.QTimer(self)
@@ -437,6 +441,10 @@ class Window(W.QMainWindow):
         self.info = label("", "muted", True)
         self.info.setAlignment(C.Qt.AlignRight)
         footer = row()
+        self.release = None
+        self.update_btn = button("", self.offer_update, "link")
+        self.update_btn.hide()
+        footer.addWidget(self.update_btn)
         footer.addWidget(self.info, 1)
         footer.addWidget(settings_btn, 0, C.Qt.AlignRight)
         settings_btn.setShortcut(G.QKeySequence.Preferences)
@@ -447,17 +455,44 @@ class Window(W.QMainWindow):
         self.model_btn = button("Tekstmodel", self.model_details, "source")
         self.model_btn.setEnabled(False)
         settings_layout.addWidget(self.model_btn)
-        settings_layout.addWidget(label("Audio blijft lokaal. Het transcript gaat naar ChatGPT.", "muted"))
+        settings_layout.addWidget(label("ChatGPT ontvangt het transcript voor de teksten.", "muted"))
+        settings_layout.addWidget(rule())
+        settings_layout.addWidget(label("Transcriptie", "taskTitle"))
+        self.router_login = None
+        self.router_file = app.DATA / ".transcriptie.json"
+        self.router_button = button("OpenRouter koppelen", self.toggle_router, "link")
+        self.use_online = W.QCheckBox("Online transcriberen via OpenRouter")
+        self.use_online.setToolTip("Je bevestigt per vergadering de geschatte kosten.")
+        try:
+            pref = json.loads(self.router_file.read_text())
+        except (ValueError, OSError):
+            pref = None
+        self.configure_router(pref in ("local", "online"), pref == "online")
+        self.use_online.toggled.connect(self.save_router)
+        settings_layout.addWidget(self.use_online)
+        self.router_note = label("Standaard schrijft Whisper de audio op deze Mac uit. "
+                                 "Online gaat de audio na je akkoord naar OpenRouter en de aanbieder. "
+                                 "Hiervoor heb je apart tegoed nodig.", "muted", True)
+        self.router_note.setFixedWidth(360)
+        settings_layout.addWidget(self.router_note)
+        settings_layout.addWidget(self.router_button)
+        settings_layout.addWidget(rule())
         self.refresh_btn = button("Agenda vernieuwen", self.refresh)
         self.refresh_btn.setToolTip("Controleer de getoonde maand op nieuwe vergaderingen en opnamen")
         settings_layout.addWidget(self.refresh_btn)
         settings_layout.addWidget(button("Archiefmap", lambda: open_path(app.DATA)))
         settings_layout.addWidget(button("Uitleg", self.explain))
+        settings_layout.addWidget(rule())
+        self.version_label = label(f"Versie {VERSION}", "muted", True)
+        settings_layout.addWidget(self.version_label)
+        self.check_btn = button("Zoek naar updates", self.check_updates)
+        settings_layout.addWidget(self.check_btn)
         self.timer = C.QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(900000)
         self.refresh()
         self.submit(login_ok, self.set_login)
+        self.check_updates()
         self.setFocus()
 
     @C.Slot(object, object)
@@ -467,15 +502,169 @@ class Window(W.QMainWindow):
     def submit(self, fn, callback):
         self.pool.start(Job(self.events, fn, callback))
 
+    def check_updates(self):
+        if self.release:
+            self.offer_update()
+            return
+        self.check_btn.setEnabled(False)
+        self.check_btn.setText("Updates zoeken…")
+        self.submit(updates.check, self.checked_updates)
+
+    def checked_updates(self, result):
+        self.check_btn.setEnabled(True)
+        self.check_btn.setText("Zoek naar updates")
+        if isinstance(result, Exception):
+            self.version_label.setText(f"Versie {VERSION} · Controle mislukt. Probeer het later opnieuw.")
+        elif result is None:
+            self.version_label.setText(f"Versie {VERSION} · Je hebt de nieuwste versie.")
+        else:
+            self.release = result
+            self.update_btn.setText(f"Update {result.version} beschikbaar")
+            self.update_btn.show()
+            self.check_btn.setText(f"Bijwerken naar {result.version}…")
+
+    def offer_update(self):
+        parent = self.settings if self.settings.isVisible() else self
+        if self.busy or self.signing_in or self.router_login:
+            W.QMessageBox.information(parent, "Bijwerken", "Wacht eerst tot de verwerking of aanmelding klaar is.")
+            return
+        release = self.release
+        box = W.QMessageBox(parent)
+        box.setWindowTitle("Vergaderverslagen Heemskerk bijwerken")
+        box.setText(f"Versie {release.version} is beschikbaar")
+        box.setInformativeText(
+            f"Je hebt versie {VERSION}. Je browser downloadt het installatiepakket van GitHub "
+            f"({release.size / 1_000_000:.0f} MB) en de app sluit.\n\n"
+            "Dubbelklik daarna op het .pkg-bestand in Downloads. Installeer de update en open de "
+            "app vanuit Programma’s. Je vergaderingen en instellingen blijven bewaard.")
+        download = box.addButton("Download en sluit app", W.QMessageBox.AcceptRole)
+        later = box.addButton("Later", W.QMessageBox.RejectRole)
+        box.setDefaultButton(later)
+        box.exec()
+        if box.clickedButton() is download:
+            if G.QDesktopServices.openUrl(C.QUrl(release.download)):
+                self.settings.close()
+                self.close()
+            else:
+                W.QMessageBox.warning(parent, "Download", "De browser kon niet worden geopend.")
+
+    def configure_router(self, linked, enabled):
+        self.use_online.setEnabled(linked)
+        self.use_online.setChecked(enabled)
+        self.router_button.setText("OpenRouter ontkoppelen" if linked else "OpenRouter koppelen")
+
+    def save_router(self):
+        try:
+            pref = "online" if self.use_online.isChecked() else "local"
+            app.save(self.router_file, json.dumps(pref if self.use_online.isEnabled() else None))
+        except OSError:
+            self.router_note.setText("Instelling kon niet worden opgeslagen.")
+
+    def toggle_router(self):
+        if self.router_login:
+            self.router_login.cancelled = True
+            self.router_button.setEnabled(False)
+            return
+        if self.use_online.isEnabled():
+            self.router_button.setEnabled(False)
+            self.submit(online.disconnect, self.router_done)
+            return
+        try:
+            login = online.Login()
+        except OSError:
+            self.router_note.setText("Kan de lokale aanmelding niet starten. Probeer het opnieuw.")
+            return
+        if not G.QDesktopServices.openUrl(C.QUrl(login.url)):
+            login.server_close()
+            self.router_note.setText("Kan de browser niet openen.")
+            return
+        self.router_login = login
+        self.router_button.setText("Aanmelding annuleren")
+        self.router_note.setText("Geef in je browser toestemming voor deze Mac. "
+                                 "OpenRouter kan localhost met een poortnummer tonen.")
+        self.submit(login.finish, self.router_done)
+
+    def router_done(self, result):
+        self.router_login = None
+        self.router_button.setEnabled(True)
+        if isinstance(result, Exception):
+            self.router_button.setText("OpenRouter ontkoppelen" if self.use_online.isEnabled()
+                                       else "OpenRouter koppelen")
+            self.router_note.setText(str(result) if isinstance(result, RuntimeError) else
+                                     "Koppeling mislukt. Controleer de Mac-sleutelhanger.")
+            return
+        self.configure_router(result is True, result is True)
+        self.save_router()
+        if result is True:
+            self.router_note.setText("Gekoppeld. Je bevestigt per vergadering de kosten "
+                                     "voordat de audio online gaat. Vink uit om lokaal te werken.")
+        elif result is None:
+            self.router_note.setText("Koppeling van deze Mac verwijderd. Je kunt de sleutel ook "
+                                     "intrekken in je account op openrouter.ai.")
+        else:
+            self.router_note.setText("Aanmelding geannuleerd. Whisper werkt lokaal.")
+
+    def confirm_upload(self, offer):
+        if not self.busy or self.processor.stopping:
+            return
+        box = W.QMessageBox(self)
+        box.setWindowTitle("Transcriptie kiezen")
+        box.setTextFormat(C.Qt.PlainText)
+        box.setText(self.task_title.text())
+        if offer:
+            seconds, low, high = offer
+            costs = f"$ {low:.4f} tot $ {high:.4f}".replace(".", ",")
+            box.setInformativeText(
+                f"Nog te verwerken audio · {timedelta(seconds=seconds)}\n"
+                f"Geschatte kosten · {costs} (USD)\n\n"
+                "Online stuur je deze audio en openbare sprekersnamen via OpenRouter naar "
+                "de aanbieder van Whisper Large v3 Turbo. De kosten gaan van je tegoed af "
+                "en kunnen afwijken. Ook bij stoppen kunnen kosten ontstaan.")
+            paid = box.addButton("Online verwerken", W.QMessageBox.ActionRole)
+        else:
+            box.setInformativeText("Tarieven niet beschikbaar. Je kunt de opname lokaal verwerken.")
+            paid = None
+        local = box.addButton("Lokaal verwerken", W.QMessageBox.AcceptRole)
+        cancel = box.addButton("Annuleren", W.QMessageBox.RejectRole)
+        box.setDefaultButton(local)
+        box.setEscapeButton(cancel)
+        box.exec()
+        if not self.busy or self.processor.stopping:
+            return
+        if paid and box.clickedButton() is paid:
+            self.processor.child.write(b"online\n")
+        elif box.clickedButton() is local:
+            self.processor.child.write(b"local\n")
+        else:
+            self.stop()
+
+    def update_existing(self, mid):
+        answer = W.QMessageBox.question(self, "Vergadering bijwerken",
+            "De app gebruikt de bestaande transcripttekst en vult sprekers en naamspellingen aan. "
+            "ChatGPT maakt de samenvatting met socialmediabericht en het PRO-verslag opnieuw. "
+            "De drie pdf’s worden vervangen. De vorige versie blijft in de werkmap bewaard. "
+            "Dit kost geen OpenRouter-tegoed. Doorgaan?",
+            W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+        if answer == W.QMessageBox.Yes:
+            self.process(mid)
+
+    def copy_post(self, mid):
+        post = social_post(app.DATA, mid)
+        if post:
+            W.QApplication.clipboard().setText(post)
+            self.info.setText("Bericht gekopieerd. Controleer de tekst vóór publicatie.")
+        else:
+            self.info.setText("Het socialmediabericht is niet beschikbaar.")
+
     def explain(self):
         W.QMessageBox.information(self.settings, f"Over {APP_NAME}",
             "Blader met de pijlen of klik op ‘Naar deze maand’. Kies een vergaderdag en eventueel een tijdstip. "
             "‘Laatst verwerkt’ opent de laatste vergadering met drie pdf’s.\n\n"
             "Stoppen onderbreekt de actieve vergadering. Afgeronde documenten blijven staan. "
-            "Een onvoltooide transcriptie begint bij hervatten opnieuw.\n\n"
+            "Lokale transcriptie begint opnieuw. Afgeronde online delen blijven bewaard.\n\n"
             "Bij het starten vraagt de app het standaardmodel om een licht tekstmodel te kiezen. "
             "Klik in Instellingen op het tekstmodel voor de toelichting.\n\n"
-            "Whisper zet de audio op deze Mac om in tekst. Voor de samenvatting en het verslag gaat "
+            "Whisper werkt lokaal of na je toestemming via OpenRouter. Voor de samenvatting en het verslag gaat "
             "het transcript via Codex naar je eigen ChatGPT-account. Je gebruikslimiet geldt. "
             "Controleer belangrijke feiten in de opname.\n\n"
             "De agenda en beschikbare opnamen worden elk kwartier bijgewerkt. "
@@ -491,7 +680,7 @@ class Window(W.QMainWindow):
             dialog.setInformativeText(self.choice.reason + "\n\nStandaardmodel · "
                 + (self.choice.default or "Onbekend") + "\nBeschikbaar · "
                 + (", ".join(self.choice.available) or "Onbekend")
-                + "\n\nWhisper Small verwerkt de audio lokaal. De tekst gaat naar ChatGPT.")
+                + "\n\nLokaal gebruikt de app Whisper Small, online Whisper Large v3 Turbo.")
             dialog.exec()
 
     def model_selected(self, choice):
@@ -638,6 +827,8 @@ class Window(W.QMainWindow):
         self.draw()
         model = self.choice.model if self.choice else None
         try:
+            self.processor.refresh_existing = DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys()
+            self.processor.online = self.use_online.isChecked() and not self.processor.refresh_existing
             self.processor.start(mid, model)
         except OSError as exc:
             self.finished(exc)
@@ -668,14 +859,18 @@ class Window(W.QMainWindow):
         self.tick.stop()
         self.task_panel.hide()
         self.info.show()
-        if result == "stopped" and not DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys():
+        if result == "stopped" and self.processor.refresh_existing:
+            self.info.setText("Bijwerken gestopt. De bestaande documenten zijn bewaard.")
+        elif result == "stopped" and not DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys():
             self.paused.add(mid)
             self.info.setText("Gestopt. Opgeslagen documenten blijven bewaard. Kies ‘Hervatten’ om verder te gaan.")
         elif isinstance(result, Exception):
             self.paused.add(mid)
             self.recorded[mid] = None
             reason = str(result) if isinstance(result, RuntimeError) else "Controleer de vrije schijfruimte."
-            self.info.setText(f"{reason} Kies ‘Hervatten’ om het opnieuw te proberen.")
+            tip = " Voor lokale transcriptie zet je OpenRouter uit in Instellingen." if self.processor.online else ""
+            retry = "Bijwerken" if self.processor.refresh_existing else "Hervatten"
+            self.info.setText(f"{reason} Kies ‘{retry}’ om het opnieuw te proberen.{tip}")
             self.submit(login_ok, self.set_login)
         elif DOCUMENTS.keys() <= pdfs(app.DATA, mid).keys():
             self.info.setText(f"Gereed  ·  De drie pdf’s staan in {folder(app.DATA, mid)}")
@@ -800,6 +995,11 @@ class Window(W.QMainWindow):
         if files:
             state += f"  ·  {len(files)} " + ("pdf" if len(files) == 1 else "pdf’s")
         meta.addWidget(label(("✓  " if complete else "") + state, "ready" if complete else "muted"))
+        cost = online.total(work_folder(app.DATA, mid))
+        if cost:
+            cost_label = label(cost, "muted")
+            cost_label.setToolTip("Gemelde kosten van opgeslagen delen in USD. Controleer het totaal bij OpenRouter.")
+            meta.addWidget(cost_label)
         meta.addStretch()
         layout.addLayout(meta)
         layout.addSpacing(4)
@@ -817,6 +1017,12 @@ class Window(W.QMainWindow):
                 run.setToolTip("De app kiest het tekstmodel…")
             actions.addWidget(run)
         actions.addStretch()
+        if "samenvatting" in files and social_post(app.DATA, mid):
+            actions.addWidget(button("Kopieer socialmediabericht", lambda: self.copy_post(mid), "current"))
+        elif complete and (work_folder(app.DATA, mid) / f"{mid}-transcript.txt").is_file():
+            update = button("Bijwerken", lambda: self.update_existing(mid), "current")
+            update.setEnabled(not (self.busy or self.signing_in or self.selecting))
+            actions.addWidget(update)
         layout.addLayout(actions)
         layout.addStretch()
 
@@ -825,6 +1031,8 @@ class Window(W.QMainWindow):
             W.QMessageBox.information(self, f"{APP_NAME} is bezig", "Kies eerst Stoppen of wacht tot de verwerking of aanmelding klaar is.")
             event.ignore()
         else:
+            if self.router_login:
+                self.router_login.cancelled = True
             event.accept()
 
 
@@ -848,7 +1056,9 @@ def selftest():
                         "https,tls,tcp,crypto", "-i", app.stream(videos[0]),
                         "-t", "25", "-vn", "-ar", "16000", "-ac", "1", str(audio)],
                        check=True, timeout=120)
-        lines = app.recognize(audio)
+        assert online.keychain().priority > 0
+        assert online.encode(app.FFMPEG, audio, 0)
+        lines = app.recognize(audio, app.timeline(audio, event, True))
         src = path / "proef.txt"
         src.write_text("Test\n" + "\n".join(f"[{timedelta(seconds=t)}] {s}" for t, s in lines))
         pdf = render(src, "Transcript", 1444348)
